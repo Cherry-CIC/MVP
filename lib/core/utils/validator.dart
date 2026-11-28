@@ -28,14 +28,31 @@ String? validateUsername(String? value) {
   if (username.isEmpty) {
     return 'Username is required.';
   }
-  if (username.length < 3 || username.length > 20) {
-    return 'Username must be between 3 and 20 characters.';
+  final issues = <String>[];
+  if (username.length < 3) issues.add('Use at least 3 characters.');
+  if (username.length > 20) issues.add('Use at most 20 characters.');
+
+  if (RegExp(r'\s').hasMatch(username)) {
+    issues.add('Remove spaces or replace them with underscores.');
   }
-  final regex = RegExp(r'^[a-zA-Z0-9_]+$');
-  if (!regex.hasMatch(username)) {
-    return 'Username can only contain letters, numbers, and underscores.';
+  final punctuation = RegExp(r'[^A-Za-z0-9_\s]').allMatches(username);
+  final symbols = <String>{};
+  var hasOtherCharacters = false;
+  for (final match in punctuation) {
+    final character = match.group(0)!;
+    if (character.codeUnitAt(0) >= 33 && character.codeUnitAt(0) <= 126) {
+      symbols.add('“$character”');
+    } else {
+      hasOtherCharacters = true;
+    }
   }
-  return null;
+  if (symbols.isNotEmpty) {
+    issues.add('Remove or replace ${symbols.join(', ')}.');
+  }
+  if (hasOtherCharacters) {
+    issues.add('Use only letters A to Z, numbers and underscores.');
+  }
+  return issues.isEmpty ? null : issues.join(' ');
 }
 
 String? validateFirstName(String? value) {
