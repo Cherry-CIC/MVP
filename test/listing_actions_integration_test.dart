@@ -217,10 +217,16 @@ class _Harness {
   }
 }
 
-Future<void> _chooseDelete(WidgetTester tester) async {
+Future<void> _openConfirmation(WidgetTester tester) async {
   await tester.tap(find.byTooltip('Manage Blue jacket'));
   await tester.pumpAndSettle();
   await tester.tap(find.text('Delete listing'));
+  await tester.pumpAndSettle();
+}
+
+Future<void> _chooseDelete(WidgetTester tester) async {
+  await _openConfirmation(tester);
+  await tester.tap(find.widgetWithText(FilledButton, 'Delete listing'));
   await tester.pumpAndSettle();
 }
 
@@ -250,10 +256,9 @@ void main() {
   testWidgets('card deletion stays removed after refresh failure and shows refresh retry', (tester) async {
     final h = _Harness();
     await h.pump(tester);
-    await _chooseDelete(tester);
     h.profileRepo.failRefresh = true;
-    await tester.tap(find.widgetWithText(FilledButton, 'Delete listing'));
-    await tester.pumpAndSettle();
+    await _chooseDelete(tester);
+    expect(find.byType(AlertDialog), findsNothing);
     expect(h.products.deletes, 1);
     expect(find.text('Listing deleted'), findsOneWidget);
     expect(find.byType(SellerListingCard), findsNothing);
@@ -272,8 +277,6 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byType(ProductPage), findsOneWidget);
     await _chooseDelete(tester);
-    await tester.tap(find.widgetWithText(FilledButton, 'Delete listing'));
-    await tester.pumpAndSettle();
     expect(find.byType(ProductPage), findsNothing);
     expect(find.byType(ProfileListingsSection), findsOneWidget);
     expect(find.byType(SellerListingCard), findsNothing);
@@ -288,27 +291,22 @@ void main() {
     unawaited(h.nav.navigateTo(AppRoutes.product, arguments: _product));
     await tester.pumpAndSettle();
     await _chooseDelete(tester);
-    await tester.tap(find.widgetWithText(FilledButton, 'Delete listing'));
-    await tester.pumpAndSettle();
     expect(find.text('Destination ${AppRoutes.myListings}'), findsOneWidget);
     expect(find.byType(ProductPage), findsNothing);
   });
 
-  testWidgets('403 refreshes a Product argument route before the dialogue is dismissed', (tester) async {
+  testWidgets('403 refreshes a Product argument route and explains the refusal', (tester) async {
     final h = _Harness();
     h.products.respond = () async => Result.failure('Ignored', statusCode: 403, errorCode: 'LISTING_NOT_OWNER');
     await h.pump(tester);
     unawaited(h.nav.navigateTo(AppRoutes.product, arguments: _product));
     await tester.pumpAndSettle();
-    await _chooseDelete(tester);
     h.products.current = Product.fromJson({..._product.toJson(), 'userId': 'someone-else'});
-    await tester.tap(find.widgetWithText(FilledButton, 'Delete listing'));
-    await tester.pumpAndSettle();
+    await _chooseDelete(tester);
     expect(h.products.reads, 1);
     expect(h.profileRepo.reads, 2);
     expect(h.deleted.contains('listing'), isFalse);
-    await tester.tap(find.text('Close'));
-    await tester.pumpAndSettle();
+    expect(find.text(DeleteListingOutcome.notOwner.message), findsOneWidget);
     expect(find.byTooltip('Manage Blue jacket'), findsNothing);
   });
 
@@ -317,14 +315,57 @@ void main() {
     h.products.respond = () async => Result.failure('Ignored', statusCode: 401);
     await h.pump(tester);
     await _chooseDelete(tester);
-    await tester.tap(find.widgetWithText(FilledButton, 'Delete listing'));
-    await tester.pumpAndSettle();
     expect(find.text(DeleteListingOutcome.unauthenticated.message), findsOneWidget);
     expect(find.text('Try again'), findsNothing);
     expect(h.deleted.contains('listing'), isFalse);
     await tester.tap(find.text('Sign in'));
     await tester.pumpAndSettle();
     expect(h.visited, [AppRoutes.login]);
+  });
+
+  testWidgets('the single confirmation can be cancelled without deleting', (tester) async {
+    final h = _Harness();
+    await h.pump(tester);
+    await _openConfirmation(tester);
+    expect(find.byType(AlertDialog), findsOneWidget);
+    expect(find.text('Delete this listing?'), findsOneWidget);
+    expect(h.products.deletes, 0);
+    await tester.tap(find.text('Cancel'));
+    await tester.pumpAndSettle();
+    expect(find.byType(AlertDialog), findsNothing);
+    expect(h.products.deletes, 0);
+    expect(find.byType(SellerListingCard), findsOneWidget);
+  });
+
+  testWidgets('dismissing the menu sends no request', (tester) async {
+    final h = _Harness();
+    await h.pump(tester);
+    await tester.tap(find.byTooltip('Manage Blue jacket'));
+    await tester.pumpAndSettle();
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(h.products.deletes, 0);
+    expect(find.byType(SellerListingCard), findsOneWidget);
+  });
+
+  testWidgets('a pending deletion disables the menu and a refusal keeps the listing visible', (tester) async {
+    final h = _Harness();
+    final response = Completer<Result<void>>();
+    h.products.respond = () => response.future;
+    await h.pump(tester);
+    await _openConfirmation(tester);
+    await tester.tap(find.widgetWithText(FilledButton, 'Delete listing'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.pump();
+    expect(h.products.deletes, 1);
+    expect(tester.widget<ListingActionsMenu>(find.byType(ListingActionsMenu)).busy, isTrue);
+    expect(find.byType(AlertDialog), findsNothing);
+    response.complete(Result.failure('Retained', statusCode: 409, errorCode: 'LISTING_HAS_SALES'));
+    await tester.pumpAndSettle();
+    expect(find.text(DeleteListingOutcome.hasSales.message), findsOneWidget);
+    expect(find.byType(SellerListingCard), findsOneWidget);
+    expect(h.deleted.contains('listing'), isFalse);
   });
 
   for (final sold in [true, false]) {
@@ -343,7 +384,8 @@ void main() {
     final h = _Harness();
     await h.pump(tester, textScale: 2.5);
     await _chooseDelete(tester);
-    expect(find.text('Delete this listing?'), findsOneWidget);
+    expect(h.products.deletes, 1);
+    expect(find.byType(AlertDialog), findsNothing);
     expect(tester.takeException(), isNull);
   });
 }
