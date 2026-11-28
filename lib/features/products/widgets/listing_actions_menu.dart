@@ -31,7 +31,10 @@ class ListingActionsMenu extends StatelessWidget {
           tooltip: 'Manage $listingName',
           enabled: !busy,
           icon: busy
-              ? const SizedBox.square(dimension: 22, child: CircularProgressIndicator(strokeWidth: 2))
+              ? const SizedBox.square(
+                  dimension: 22,
+                  child: CircularProgressIndicator(strokeWidth: 2, semanticsLabel: 'Deleting listing'),
+                )
               : Icon(Icons.more_vert, color: colours.onSurface),
           onSelected: (action) {
             switch (action) {
