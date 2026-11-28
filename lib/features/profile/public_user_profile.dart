@@ -1,9 +1,12 @@
+import 'dart:async';
+
 import 'package:cherry_mvp/core/config/app_strings.dart';
 import 'package:cherry_mvp/core/config/feature_flags.dart';
 import 'package:cherry_mvp/core/router/nav_provider.dart';
 import 'package:cherry_mvp/core/router/nav_routes.dart';
 import 'package:cherry_mvp/core/utils/result.dart';
 import 'package:cherry_mvp/features/donation/donation_page.dart';
+import 'package:cherry_mvp/features/home/home_viewmodel.dart';
 import 'package:cherry_mvp/features/home/widgets/bottom_nav_bar.dart';
 import 'package:cherry_mvp/features/products/blocked_users.dart';
 import 'package:cherry_mvp/features/products/product_viewmodel.dart';
@@ -116,8 +119,7 @@ class _PublicUserProfileState extends State<PublicUserProfile> {
   void _navigateToMainTab(BuildContext context, int index) {
     final navigator = context.read<NavigationProvider?>();
     final routeNavigator = Navigator.maybeOf(context);
-    if (navigator != null &&
-        navigator.selectMainTab(index, navigatorState: routeNavigator)) {
+    if (navigator != null && navigator.selectMainTab(index, navigatorState: routeNavigator)) {
       return;
     }
     if (navigator != null && navigator.navigatorKey.currentState != null) {
@@ -126,6 +128,12 @@ class _PublicUserProfileState extends State<PublicUserProfile> {
       } else if (index == CherryNavIndices.profile) {
         navigator.navigateTo(AppRoutes.myListings);
       } else {
+        if (index == CherryNavIndices.home) {
+          final homeViewModel = context.read<HomeViewModel?>();
+          if (homeViewModel != null) {
+            unawaited(homeViewModel.selectHomeCategory(null));
+          }
+        }
         navigator.navigateToAndRemoveUntil(AppRoutes.home, (_) => false);
       }
       return;
