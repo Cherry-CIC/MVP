@@ -4,7 +4,7 @@ import 'package:cherry_mvp/features/shared_widgets/bottom_cta.dart';
 import 'package:cherry_mvp/features/products/blocked_users.dart';
 import 'package:cherry_mvp/features/products/deleted_listings.dart';
 import 'package:cherry_mvp/features/products/delete_listing_view_model.dart';
-import 'package:cherry_mvp/features/products/widgets/delete_listing_dialog.dart';
+import 'package:cherry_mvp/features/products/request_listing_deletion.dart';
 import 'package:cherry_mvp/features/products/widgets/listing_actions_menu.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';

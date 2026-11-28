@@ -6,7 +6,7 @@ import 'package:cherry_mvp/features/profile/widgets/seller_listing_card.dart';
 import 'package:cherry_mvp/features/products/delete_listing_view_model.dart';
 import 'package:cherry_mvp/features/products/edit_listing/edit_listing_page.dart';
 import 'package:cherry_mvp/features/products/product_viewmodel.dart';
-import 'package:cherry_mvp/features/products/widgets/delete_listing_dialog.dart';
+import 'package:cherry_mvp/features/products/request_listing_deletion.dart';
 import 'package:cherry_mvp/features/products/widgets/listing_actions_menu.dart';
 import 'package:cherry_mvp/features/home/home_viewmodel.dart';
 import 'package:cherry_mvp/features/profile/models/seller_listing.dart';
