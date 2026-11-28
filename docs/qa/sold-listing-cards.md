@@ -44,7 +44,6 @@ Sources inspected on 26 October 2026:
 - `edit_listing_view_model_test.dart`
 - `listing_cache_refresh_test.dart`
 - `listing_actions_integration_test.dart`
-- `delete_listing_dialog_test.dart`
 - `delete_listing_view_model_test.dart`
 - `deleted_listing_caches_test.dart`
 - `product_deletion_repository_test.dart`
