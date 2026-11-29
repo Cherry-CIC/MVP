@@ -40,6 +40,10 @@ class ApiEndpoints {
     return '$mySales/${Uri.encodeComponent(saleId)}';
   }
 
+  static String saleShippingLabel(String saleId) {
+    return '${saleById(saleId)}/shipping-label';
+  }
+
   static String confirmOrderReceived(String orderId) {
     return '$_apiPrefix/order/${Uri.encodeComponent(orderId)}/confirm-received';
   }

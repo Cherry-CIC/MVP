@@ -1,6 +1,11 @@
 import 'package:cherry_mvp/features/orders/models/order_summary.dart';
 import 'package:cherry_mvp/features/orders/widgets/order_status_timeline.dart';
+import 'package:cherry_mvp/features/sales/sales_repository.dart';
 import 'package:flutter/material.dart';
+import 'dart:io';
+import 'package:open_filex/open_filex.dart';
+import 'package:path_provider/path_provider.dart';
+import 'package:provider/provider.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 class SaleDetailsPage extends StatelessWidget {
@@ -57,7 +62,7 @@ class SaleDetailsPage extends StatelessWidget {
                   if (sale.labelUrl.isNotEmpty) ...[
                     const SizedBox(height: 8),
                     FilledButton.icon(
-                      onPressed: () => launchUrl(Uri.parse(sale.labelUrl), mode: LaunchMode.externalApplication),
+                      onPressed: () => _downloadQr(context),
                       icon: const Icon(Icons.qr_code_2),
                       label: const Text('Open shipping label / QR code'),
                     ),
@@ -75,6 +80,27 @@ class SaleDetailsPage extends StatelessWidget {
   String _money(int? minor, String currency) => minor == null
       ? 'Price unavailable'
       : '${currency.isEmpty ? 'GBP' : currency} ${(minor / 100).toStringAsFixed(2)}';
+
+  Future<void> _downloadQr(BuildContext context) async {
+    final result = await context.read<ISalesRepository>().downloadSaleShippingLabel(sale.id);
+    if (!context.mounted) return;
+    if (!result.isSuccess || result.value == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(result.error ?? 'Shipping QR code is not available yet')),
+      );
+      return;
+    }
+
+    final directory = await getApplicationDocumentsDirectory();
+    final safeOrderId = sale.id.replaceAll(RegExp(r'[^a-zA-Z0-9_-]'), '_');
+    final file = File('${directory.path}/cherry-$safeOrderId-shipping-qr.pdf');
+    await file.writeAsBytes(result.value!, flush: true);
+    final opened = await OpenFilex.open(file.path, type: 'application/pdf');
+    if (!context.mounted || opened.type == ResultType.done) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(opened.message.isEmpty ? 'QR PDF saved to the app documents' : opened.message)),
+    );
+  }
 }
 
 class _InformationCard extends StatelessWidget {
