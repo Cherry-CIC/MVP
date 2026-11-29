@@ -6,6 +6,7 @@ import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/foundation.dart';
 import 'package:cherry_mvp/core/services/network/api_endpoints.dart';
 import 'package:cherry_mvp/core/services/network/api_service.dart';
+import 'package:cherry_mvp/core/services/safe_log.dart';
 
 /// Handles the device-side lifecycle of an FCM token.
 ///
@@ -59,9 +60,9 @@ class PushNotificationService {
         sound: true,
         provisional: false,
       );
-    } catch (error) {
+    } catch (_) {
       _initialised = false;
-      debugPrint('Push notification setup failed: $error');
+      SafeLog.event(AppLogEvent.pushNotificationSetupFailed, level: SafeLogLevel.warning);
       return;
     }
 
@@ -89,8 +90,8 @@ class PushNotificationService {
       if (token != null) {
         await _registerToken(token);
       }
-    } catch (error) {
-      debugPrint('Push notification token is not ready: $error');
+    } catch (_) {
+      SafeLog.event(AppLogEvent.pushNotificationTokenUnavailable, level: SafeLogLevel.warning);
       _scheduleTokenRetry();
     }
   }
@@ -150,8 +151,8 @@ class PushNotificationService {
     _tokenRetryTimer?.cancel();
     _tokenRetryTimer = Timer(const Duration(seconds: 2), () {
       if (_firebaseAuth.currentUser != null) {
-        _onAuthChanged(_firebaseAuth.currentUser).catchError((error) {
-          debugPrint('Push notification token retry failed: $error');
+        _onAuthChanged(_firebaseAuth.currentUser).catchError((_) {
+          SafeLog.event(AppLogEvent.pushNotificationTokenRetryFailed, level: SafeLogLevel.warning);
         });
       }
     });
