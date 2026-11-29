@@ -49,8 +49,6 @@ class SaleDetailsPage extends StatelessWidget {
                     Text(sale.deliveryAddressSummary),
                   ],
                   if (sale.recipientName.isNotEmpty) Text('Recipient: ${sale.recipientName}'),
-                  if (sale.recipientTelephone.isNotEmpty) Text('Phone: ${sale.recipientTelephone}'),
-                  if (sale.buyerEmail.isNotEmpty) Text('Buyer email: ${sale.buyerEmail}'),
                   if (sale.trackingUrl.isNotEmpty) ...[
                     const SizedBox(height: 12),
                     OutlinedButton.icon(

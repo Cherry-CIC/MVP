@@ -25,8 +25,6 @@ class OrderSummary {
   final String shipmentStatus;
   final bool shippingLabelAvailable;
   final String recipientName;
-  final String recipientTelephone;
-  final String buyerEmail;
 
   DateTime? get confirmationDeadline => deliveredAt?.add(const Duration(hours: 48));
 
@@ -57,8 +55,6 @@ class OrderSummary {
     this.shipmentStatus = '',
     this.shippingLabelAvailable = false,
     this.recipientName = '',
-    this.recipientTelephone = '',
-    this.buyerEmail = '',
   });
 
   static OrderSummary? tryFromOrderJson(dynamic value) {
@@ -105,8 +101,6 @@ class OrderSummary {
       shipmentStatus: _readString(shipment?['status']),
       shippingLabelAvailable: json['shippingLabelAvailable'] == true || shipment?['shippingLabelAvailable'] == true,
       recipientName: _readString(shipping?['name']),
-      recipientTelephone: _readString(shipping?['telephone']),
-      buyerEmail: _readString(json['email']),
     );
   }
 
@@ -133,8 +127,6 @@ class OrderSummary {
     String? shipmentStatus,
     bool? shippingLabelAvailable,
     String? recipientName,
-    String? recipientTelephone,
-    String? buyerEmail,
   }) {
     return OrderSummary(
       id: id,
@@ -158,8 +150,6 @@ class OrderSummary {
       shipmentStatus: shipmentStatus ?? this.shipmentStatus,
       shippingLabelAvailable: shippingLabelAvailable ?? this.shippingLabelAvailable,
       recipientName: recipientName ?? this.recipientName,
-      recipientTelephone: recipientTelephone ?? this.recipientTelephone,
-      buyerEmail: buyerEmail ?? this.buyerEmail,
       deliveryState: deliveryState ?? this.deliveryState,
       deliveryLabel: deliveryLabel ?? this.deliveryLabel,
     );
