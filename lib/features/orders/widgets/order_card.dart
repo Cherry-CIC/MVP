@@ -36,14 +36,14 @@ class OrderCard extends StatelessWidget {
         child: InkWell(
           onTap: onTap,
           child: Padding(
-            padding: const EdgeInsets.all(12),
+            padding: const EdgeInsets.all(10),
             child: LayoutBuilder(
               builder: (context, constraints) {
                 final textScale = MediaQuery.textScalerOf(context).scale(1);
                 final useFlexibleLayout = constraints.maxWidth < 340 || textScale > 1.3;
                 final imageSize = useFlexibleLayout
-                    ? 112.0
-                    : (constraints.maxWidth * 0.36).clamp(112.0, 136.0).toDouble();
+                    ? 104.0
+                    : (constraints.maxWidth * 0.34).clamp(104.0, 124.0).toDouble();
 
                 if (useFlexibleLayout) {
                   return _FlexibleOrderLayout(
@@ -59,7 +59,7 @@ class OrderCard extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     _OrderImage(order: order, size: imageSize),
-                    const SizedBox(width: 14),
+                    const SizedBox(width: 12),
                     Expanded(
                       child: ExcludeSemantics(
                         child: ConstrainedBox(
@@ -183,13 +183,28 @@ class _ProductIdentity extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(
-          order.productName,
-          maxLines: 3,
-          overflow: TextOverflow.ellipsis,
-          style: Theme.of(context).textTheme.titleMedium?.copyWith(
-            fontWeight: FontWeight.w700,
-          ),
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Expanded(
+              child: Text(
+                order.productName,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ),
+            const SizedBox(width: 6),
+            ExcludeSemantics(
+              child: Icon(
+                Icons.chevron_right,
+                size: 22,
+                color: Theme.of(context).colorScheme.onSurfaceVariant,
+              ),
+            ),
+          ],
         ),
         const SizedBox(height: 2),
         Text(
