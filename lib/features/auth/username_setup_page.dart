@@ -29,8 +29,6 @@ class _UsernameSetupPageState extends State<UsernameSetupPage> {
     return validateUsername(_usernameController.text.trim());
   }
 
-  bool get _isValid => _validateUsername() == null;
-
   Future<void> _handleBack() async {
     await FirebaseAuth.instance.signOut();
     if (!mounted) return;
@@ -101,6 +99,7 @@ class _UsernameSetupPageState extends State<UsernameSetupPage> {
 
   @override
   Widget build(BuildContext context) {
+    final validationError = _validateUsername();
     return PopScope(
       canPop: false,
       onPopInvokedWithResult: (didPop, result) async {
@@ -154,7 +153,11 @@ class _UsernameSetupPageState extends State<UsernameSetupPage> {
                   decoration: InputDecoration(
                     hintText: AppStrings.usernameSetupHint,
                     prefixIcon: const Icon(Icons.person_outline),
-                    errorText: _errorText,
+                    helperText: 'Use 3 to 20 characters. Letters A to Z, numbers and underscores are allowed.',
+                    helperMaxLines: 4,
+                    errorText: _errorText ??
+                        (_usernameController.text.isEmpty ? null : validationError),
+                    errorMaxLines: 12,
                   ),
                 ),
                 const SizedBox(height: 18),
@@ -164,7 +167,7 @@ class _UsernameSetupPageState extends State<UsernameSetupPage> {
                   child: _isSubmitting
                       ? const Center(child: CircularProgressIndicator())
                       : FilledButton(
-                          onPressed: _isValid ? _saveUsername : null,
+                          onPressed: validationError == null ? _saveUsername : null,
                           child: const Text(AppStrings.nextButton),
                         ),
                 ),
