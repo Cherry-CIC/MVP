@@ -39,7 +39,7 @@ class AppStrings {
   static String hidePassword(String fieldLabel) => 'Hide ${fieldLabel.toLowerCase()}';
   static const forgotPasswordInstruction = 'Please type your email and we’ll get in touch';
   static const usernameSetupTitle = 'Who is this?';
-  static const usernameSetupSubtitle = 'Enter the name you will like to go by.';
+  static const usernameSetupSubtitle = "Enter the name you'd like to go by.";
   static const usernameSetupHint = 'Username';
   static const usernameTakenError = 'Username is already taken.';
   static const usernameSaveFailed = 'Could not save username. Please try again.';
