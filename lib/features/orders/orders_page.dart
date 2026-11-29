@@ -4,6 +4,7 @@ import 'package:cherry_mvp/features/orders/models/order_summary.dart';
 import 'package:cherry_mvp/features/orders/orders_view_model.dart';
 import 'package:cherry_mvp/features/orders/widgets/confirm_item_dialog.dart';
 import 'package:cherry_mvp/features/orders/widgets/order_card.dart';
+import 'package:cherry_mvp/features/orders/order_details_page.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
@@ -252,7 +253,14 @@ class _OrderListItem extends StatelessWidget {
     return OrderCard(
       key: ValueKey(order.id),
       order: order,
-      onTap: () => OrderActions.viewItem(context, order, viewModel),
+      onTap: () => Navigator.of(context).push(
+        MaterialPageRoute(
+          builder: (_) => OrderDetailsPage(
+            orderId: order.id,
+            viewModel: viewModel,
+          ),
+        ),
+      ),
     );
   }
 }
