@@ -13,6 +13,7 @@ import 'package:cherry_mvp/features/home/widgets/bottom_nav_bar.dart';
 import 'package:cherry_mvp/features/home/widgets/home_screen.dart';
 import 'package:cherry_mvp/features/notifications/notifications_page.dart';
 import 'package:cherry_mvp/features/notifications/models/notification_item.dart';
+import 'package:cherry_mvp/features/notifications/notifications_view_model.dart';
 import 'package:cherry_mvp/features/orders/orders_page.dart';
 import 'package:cherry_mvp/features/orders/widgets/delivery_reminder_host.dart';
 import 'package:cherry_mvp/features/profile/profile_page.dart';
@@ -80,6 +81,8 @@ class _HomePageState extends State<HomePage> {
 
   void _showForegroundNotification(RemoteMessage message) {
     if (!mounted) return;
+    final notifications = context.read<NotificationsViewModel?>();
+    if (notifications != null) unawaited(notifications.loadNotifications());
     final notification = message.notification;
     final title = notification?.title ?? message.data['title']?.toString() ?? 'New notification';
     final body = notification?.body ?? message.data['body']?.toString() ?? '';

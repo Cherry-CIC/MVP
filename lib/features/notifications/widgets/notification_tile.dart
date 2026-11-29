@@ -65,11 +65,12 @@ class NotificationTile extends StatelessWidget {
   }
 
   String _relativeTime(DateTime value) {
-    final difference = DateTime.now().difference(value.toLocal());
+    final localValue = value.toLocal();
+    final difference = DateTime.now().difference(localValue);
     if (difference.inMinutes < 1) return 'Just now';
     if (difference.inHours < 1) return '${difference.inMinutes}m ago';
     if (difference.inDays < 1) return '${difference.inHours}h ago';
     if (difference.inDays < 7) return '${difference.inDays}d ago';
-    return '${value.day}/${value.month}/${value.year}';
+    return '${localValue.day}/${localValue.month}/${localValue.year}';
   }
 }

@@ -379,6 +379,7 @@ List<SingleChildWidget> buildProviders(SharedPreferences prefs) {
         final products = context.read<ProductViewModel>();
         final home = context.read<HomeViewModel>();
         final blockedUsers = context.read<BlockedUsers>();
+        final notifications = context.read<NotificationsViewModel>();
         return DeleteListingViewModel(
           repository: context.read<ProductRepository>(),
           deletedListings: context.read<DeletedListings>(),
@@ -392,6 +393,7 @@ List<SingleChildWidget> buildProviders(SharedPreferences prefs) {
             products.clearUserState();
             blockedUsers.clear();
             home.clearForAccountChange();
+            notifications.clearForAccountChange();
             if (auth.currentUser != null) {
               unawaited(blockedUsers.ensureHydrated());
               unawaited(profile.loadInitialListings());
@@ -418,6 +420,7 @@ List<SingleChildWidget> buildProviders(SharedPreferences prefs) {
           Provider.of<ProductViewModel>(context, listen: false).clearUserState();
           Provider.of<BlockedUsers>(context, listen: false).clear();
           Provider.of<HomeViewModel>(context, listen: false).clearForAccountChange();
+          Provider.of<NotificationsViewModel>(context, listen: false).clearForAccountChange();
         },
       ),
     ),

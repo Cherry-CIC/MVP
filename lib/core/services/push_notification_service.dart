@@ -20,9 +20,12 @@ class PushNotificationService {
   StreamSubscription<User?>? _authSubscription;
   StreamSubscription<String>? _tokenSubscription;
   StreamSubscription<RemoteMessage>? _tapSubscription;
+  Timer? _tokenRetryTimer;
   final StreamController<RemoteMessage> _notificationTapController = StreamController<RemoteMessage>.broadcast();
   RemoteMessage? _pendingInitialMessage;
   String? _registeredToken;
+  String? _registeredUserId;
+  Future<void>? _registrationInFlight;
   bool _initialised = false;
 
   PushNotificationService({
@@ -48,13 +51,19 @@ class PushNotificationService {
     }
     _initialised = true;
 
-    await _messaging.setAutoInitEnabled(true);
-    await _messaging.requestPermission(
-      alert: true,
-      badge: true,
-      sound: true,
-      provisional: false,
-    );
+    try {
+      await _messaging.setAutoInitEnabled(true);
+      await _messaging.requestPermission(
+        alert: true,
+        badge: true,
+        sound: true,
+        provisional: false,
+      );
+    } catch (error) {
+      _initialised = false;
+      debugPrint('Push notification setup failed: $error');
+      return;
+    }
 
     _authSubscription = _firebaseAuth.userChanges().listen(_onAuthChanged);
     _tokenSubscription = _messaging.onTokenRefresh.listen(_registerToken);
@@ -75,16 +84,37 @@ class PushNotificationService {
       return;
     }
 
-    final token = await _messaging.getToken();
-    if (token != null) {
-      await _registerToken(token);
+    try {
+      final token = await _messaging.getToken();
+      if (token != null) {
+        await _registerToken(token);
+      }
+    } catch (error) {
+      debugPrint('Push notification token is not ready: $error');
+      _scheduleTokenRetry();
     }
   }
 
   Future<void> _registerToken(String token) async {
-    if (_firebaseAuth.currentUser == null || token.isEmpty) return;
-    if (_registeredToken == token) return;
+    final inFlight = _registrationInFlight;
+    if (inFlight != null) {
+      await inFlight;
+      if (_registeredUserId == _firebaseAuth.currentUser?.uid && _registeredToken == token) return;
+    }
+    final user = _firebaseAuth.currentUser;
+    if (user == null || token.isEmpty) return;
+    if (_registeredUserId == user.uid && _registeredToken == token) return;
 
+    final future = _registerTokenInternal(user.uid, token);
+    _registrationInFlight = future;
+    try {
+      await future;
+    } finally {
+      if (identical(_registrationInFlight, future)) _registrationInFlight = null;
+    }
+  }
+
+  Future<void> _registerTokenInternal(String userId, String token) async {
     final result = await _apiService.post<Map<String, dynamic>>(
       ApiEndpoints.notificationDevices,
       data: {
@@ -95,10 +125,13 @@ class PushNotificationService {
 
     if (result.isSuccess) {
       _registeredToken = token;
+      _registeredUserId = userId;
     }
   }
 
   Future<void> _removeRegisteredToken() async {
+    final inFlight = _registrationInFlight;
+    if (inFlight != null) await inFlight;
     final token = _registeredToken;
     if (token == null) return;
 
@@ -109,7 +142,19 @@ class PushNotificationService {
 
     if (result.isSuccess) {
       _registeredToken = null;
+      _registeredUserId = null;
     }
+  }
+
+  void _scheduleTokenRetry() {
+    _tokenRetryTimer?.cancel();
+    _tokenRetryTimer = Timer(const Duration(seconds: 2), () {
+      if (_firebaseAuth.currentUser != null) {
+        _onAuthChanged(_firebaseAuth.currentUser).catchError((error) {
+          debugPrint('Push notification token retry failed: $error');
+        });
+      }
+    });
   }
 
   /// Removes the current token while Firebase authentication is still active.
@@ -117,6 +162,7 @@ class PushNotificationService {
   Future<void> unregisterCurrentToken() => _removeRegisteredToken();
 
   Future<void> dispose() async {
+    _tokenRetryTimer?.cancel();
     await _authSubscription?.cancel();
     await _tokenSubscription?.cancel();
     await _tapSubscription?.cancel();

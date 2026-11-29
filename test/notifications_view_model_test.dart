@@ -33,12 +33,14 @@ class _FakeNotificationsRepository implements INotificationsRepository {
   @override
   Future<Result<void>> markRead(String notificationId) async {
     markedReadId = notificationId;
+    unreadCount = unreadCount > 0 ? unreadCount - 1 : 0;
     return Result.success(null);
   }
 
   @override
   Future<Result<void>> markAllRead() async {
     markAllReadCalls += 1;
+    unreadCount = 0;
     return Result.success(null);
   }
 }

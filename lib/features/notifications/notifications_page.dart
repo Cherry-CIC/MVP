@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:cherry_mvp/core/widgets/empty_state_card.dart';
 import 'package:cherry_mvp/features/notifications/models/notification_item.dart';
 import 'package:cherry_mvp/features/notifications/notifications_view_model.dart';
@@ -16,12 +18,29 @@ class NotificationsPage extends StatefulWidget {
 }
 
 class _NotificationsPageState extends State<NotificationsPage> {
+  final ScrollController _scrollController = ScrollController();
+
   @override
   void initState() {
     super.initState();
+    _scrollController.addListener(_onScroll);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) context.read<NotificationsViewModel>().loadNotifications();
     });
+  }
+
+  void _onScroll() {
+    if (!_scrollController.hasClients || _scrollController.position.extentAfter > 240) return;
+    final viewModel = context.read<NotificationsViewModel>();
+    if (viewModel.hasMore && !viewModel.isLoadingMore && viewModel.loadMoreError == null) {
+      unawaited(viewModel.loadMore());
+    }
+  }
+
+  @override
+  void dispose() {
+    _scrollController.dispose();
+    super.dispose();
   }
 
   @override
@@ -49,12 +68,23 @@ class _NotificationsPageState extends State<NotificationsPage> {
               : RefreshIndicator(
                   onRefresh: viewModel.refresh,
                   child: ListView.separated(
+                    controller: _scrollController,
                     physics: const AlwaysScrollableScrollPhysics(),
                     itemCount: viewModel.notifications.length + (viewModel.hasMore ? 1 : 0),
                     separatorBuilder: (_, _) => const Divider(height: 1),
                     itemBuilder: (context, index) {
                       if (index == viewModel.notifications.length) {
-                        viewModel.loadMore();
+                        if (viewModel.loadMoreError != null) {
+                          return Padding(
+                            padding: const EdgeInsets.all(16),
+                            child: Center(
+                              child: OutlinedButton(
+                                onPressed: viewModel.loadMore,
+                                child: const Text('Retry'),
+                              ),
+                            ),
+                          );
+                        }
                         return const Padding(
                           padding: EdgeInsets.all(16),
                           child: Center(child: CircularProgressIndicator()),
