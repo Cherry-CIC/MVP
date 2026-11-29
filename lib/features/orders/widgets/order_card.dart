@@ -28,48 +28,56 @@ class OrderCard extends StatelessWidget {
       label:
           '${order.productName}. Size $sizeLabel. '
           '$priceLabel. $statusLabel.',
-      child: GestureDetector(
-        onTap: onTap,
-        behavior: HitTestBehavior.opaque,
-        child: LayoutBuilder(
-          builder: (context, constraints) {
-            final textScale = MediaQuery.textScalerOf(context).scale(1);
-            final useFlexibleLayout = constraints.maxWidth < 340 || textScale > 1.3;
-            final imageSize = useFlexibleLayout
-                ? 112.0
-                : (constraints.maxWidth * 0.36).clamp(120.0, 144.0).toDouble();
+      child: Card(
+        margin: EdgeInsets.zero,
+        elevation: 0,
+        color: Theme.of(context).colorScheme.surfaceContainerLow,
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.all(12),
+            child: LayoutBuilder(
+              builder: (context, constraints) {
+                final textScale = MediaQuery.textScalerOf(context).scale(1);
+                final useFlexibleLayout = constraints.maxWidth < 340 || textScale > 1.3;
+                final imageSize = useFlexibleLayout
+                    ? 112.0
+                    : (constraints.maxWidth * 0.36).clamp(112.0, 136.0).toDouble();
 
-            if (useFlexibleLayout) {
-              return _FlexibleOrderLayout(
-                order: order,
-                imageSize: imageSize,
-                sizeLabel: sizeLabel,
-                priceLabel: priceLabel,
-                statusLabel: statusLabel,
-              );
-            }
+                if (useFlexibleLayout) {
+                  return _FlexibleOrderLayout(
+                    order: order,
+                    imageSize: imageSize,
+                    sizeLabel: sizeLabel,
+                    priceLabel: priceLabel,
+                    statusLabel: statusLabel,
+                  );
+                }
 
-            return Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                _OrderImage(order: order, size: imageSize),
-                const SizedBox(width: 16),
-                Expanded(
-                  child: ExcludeSemantics(
-                    child: ConstrainedBox(
-                      constraints: BoxConstraints(minHeight: imageSize),
-                      child: _OrderDetails(
-                        order: order,
-                        sizeLabel: sizeLabel,
-                        priceLabel: priceLabel,
-                        statusLabel: statusLabel,
+                return Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    _OrderImage(order: order, size: imageSize),
+                    const SizedBox(width: 14),
+                    Expanded(
+                      child: ExcludeSemantics(
+                        child: ConstrainedBox(
+                          constraints: BoxConstraints(minHeight: imageSize),
+                          child: _OrderDetails(
+                            order: order,
+                            sizeLabel: sizeLabel,
+                            priceLabel: priceLabel,
+                            statusLabel: statusLabel,
+                          ),
+                        ),
                       ),
                     ),
-                  ),
-                ),
-              ],
-            );
-          },
+                  ],
+                );
+              },
+            ),
+          ),
         ),
       ),
     );
@@ -179,14 +187,16 @@ class _ProductIdentity extends StatelessWidget {
           order.productName,
           maxLines: 3,
           overflow: TextOverflow.ellipsis,
-          style: Theme.of(context).textTheme.bodyLarge,
+          style: Theme.of(context).textTheme.titleMedium?.copyWith(
+            fontWeight: FontWeight.w700,
+          ),
         ),
         const SizedBox(height: 2),
         Text(
           sizeLabel,
           maxLines: 2,
           overflow: TextOverflow.ellipsis,
-          style: Theme.of(context).textTheme.bodyLarge?.copyWith(
+          style: Theme.of(context).textTheme.bodyMedium?.copyWith(
             color: order.size.trim().isEmpty
                 ? Theme.of(context).colorScheme.onSurfaceVariant
                 : Theme.of(context).colorScheme.onSurface,
@@ -226,18 +236,18 @@ class _StatusBadge extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      constraints: const BoxConstraints(minHeight: 44),
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+      constraints: const BoxConstraints(minHeight: 32),
+      padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 7),
       decoration: BoxDecoration(
-        color: Theme.of(context).colorScheme.surfaceContainerHighest,
-        borderRadius: BorderRadius.circular(24),
+        color: Theme.of(context).colorScheme.primaryContainer,
+        borderRadius: BorderRadius.circular(10),
       ),
       alignment: Alignment.center,
       child: Text(
         label,
         textAlign: TextAlign.center,
-        style: Theme.of(context).textTheme.titleSmall?.copyWith(
-          color: Theme.of(context).colorScheme.onSurface,
+        style: Theme.of(context).textTheme.labelLarge?.copyWith(
+          color: Theme.of(context).colorScheme.onPrimaryContainer,
           fontWeight: FontWeight.w600,
         ),
       ),
@@ -264,7 +274,7 @@ class _OrderImage extends StatelessWidget {
           borderRadius: BorderRadius.circular(10),
           border: Border.all(
             color: Theme.of(context).colorScheme.outlineVariant,
-            width: 3,
+            width: 1,
           ),
         ),
         child: ClipRRect(
