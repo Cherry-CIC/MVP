@@ -30,8 +30,6 @@ class SaleDetailsPage extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 16),
-          OrderStatusTimeline(order: sale),
-          const SizedBox(height: 16),
           _InformationCard(sale: sale),
           const SizedBox(height: 16),
           Card(
@@ -49,14 +47,6 @@ class SaleDetailsPage extends StatelessWidget {
                     Text(sale.deliveryAddressSummary),
                   ],
                   if (sale.recipientName.isNotEmpty) Text('Recipient: ${sale.recipientName}'),
-                  if (sale.trackingUrl.isNotEmpty) ...[
-                    const SizedBox(height: 12),
-                    OutlinedButton.icon(
-                      onPressed: () => launchUrl(Uri.parse(sale.trackingUrl), mode: LaunchMode.externalApplication),
-                      icon: const Icon(Icons.local_shipping_outlined),
-                      label: const Text('Track shipment'),
-                    ),
-                  ],
                   if (sale.shippingLabelAvailable) ...[
                     const SizedBox(height: 8),
                     FilledButton.icon(
@@ -65,10 +55,20 @@ class SaleDetailsPage extends StatelessWidget {
                       label: const Text('Open shipping label / QR code'),
                     ),
                   ],
+                  if (sale.trackingUrl.isNotEmpty) ...[
+                    const SizedBox(height: 8),
+                    OutlinedButton.icon(
+                      onPressed: () => launchUrl(Uri.parse(sale.trackingUrl), mode: LaunchMode.externalApplication),
+                      icon: const Icon(Icons.local_shipping_outlined),
+                      label: const Text('Track shipment'),
+                    ),
+                  ],
                 ],
               ),
             ),
           ),
+          const SizedBox(height: 16),
+          OrderStatusTimeline(order: sale),
         ],
       ),
     );
