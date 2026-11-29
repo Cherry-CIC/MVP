@@ -1,7 +1,7 @@
 import 'package:cherry_mvp/core/config/app_strings.dart';
+import 'package:cherry_mvp/core/config/app_colors.dart';
 import 'package:cherry_mvp/core/utils/image_provider_helper.dart';
 import 'package:cherry_mvp/features/profile/models/seller_listing.dart';
-import 'package:cherry_mvp/features/products/widgets/sold_listing_banner.dart';
 import 'package:flutter/material.dart';
 
 class SellerListingCard extends StatelessWidget {
@@ -18,56 +18,84 @@ class SellerListingCard extends StatelessWidget {
         ? AppStrings.profileListingPriceUnavailable
         : '£${listing.price!.toStringAsFixed(2)}';
 
-    final content = Semantics(
-      container: true,
-      label: '$displayName. $priceLabel.${listing.isSold ? ' ${AppStrings.productSold}.' : ''}',
-      button: onTap != null,
-      onTap: onTap,
-      child: InkWell(
+    final content = Card(
+      margin: EdgeInsets.zero,
+      clipBehavior: Clip.antiAlias,
+      child: Semantics(
+        container: true,
+        label: '$displayName. $priceLabel.${listing.isSold ? ' ${AppStrings.productSold}.' : ''}',
+        button: onTap != null,
         onTap: onTap,
-        excludeFromSemantics: true,
-        borderRadius: BorderRadius.circular(8),
-        child: ExcludeSemantics(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              AspectRatio(
-                aspectRatio: 1,
-                child: DecoratedBox(
-                  decoration: BoxDecoration(
-                    color: Theme.of(
-                      context,
-                    ).colorScheme.surfaceContainerHighest,
-                    borderRadius: BorderRadius.circular(8),
-                    border: Border.all(
-                      color: Theme.of(context).colorScheme.outlineVariant,
+        child: InkWell(
+          onTap: onTap,
+          excludeFromSemantics: true,
+          child: ExcludeSemantics(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                AspectRatio(
+                  aspectRatio: 1,
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      color: Theme.of(
+                        context,
+                      ).colorScheme.surfaceContainerHighest,
+                      borderRadius: BorderRadius.circular(8),
+                      border: Border.all(
+                        color: Theme.of(context).colorScheme.outlineVariant,
+                      ),
+                    ),
+                    child: ClipRRect(
+                      borderRadius: BorderRadius.circular(7),
+                      child: Stack(
+                        fit: StackFit.expand,
+                        children: [
+                          _ListingImage(imageUrls: listing.imageUrls),
+                          if (listing.isSold)
+                            PositionedDirectional(
+                              start: 8,
+                              bottom: 8,
+                              child: DecoratedBox(
+                                decoration: BoxDecoration(
+                                  color: AppColors.soldGreen,
+                                  borderRadius: BorderRadius.circular(8),
+                                ),
+                                child: Padding(
+                                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                                  child: Text(
+                                    AppStrings.productSold,
+                                    style: Theme.of(context).textTheme.labelLarge?.copyWith(
+                                      color: AppColors.white,
+                                      fontWeight: FontWeight.w700,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ),
+                        ],
+                      ),
                     ),
                   ),
-                  child: ClipRRect(
-                    borderRadius: BorderRadius.circular(7),
-                    child: _ListingImage(imageUrls: listing.imageUrls),
+                ),
+                const SizedBox(height: 8),
+                Text(
+                  displayName,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: Theme.of(context).textTheme.bodyMedium,
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  priceLabel,
+                  style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                    color: listing.price == null
+                        ? Theme.of(context).colorScheme.onSurfaceVariant
+                        : Theme.of(context).colorScheme.onSurface,
                   ),
                 ),
-              ),
-              if (listing.isSold) const SoldListingBanner(),
-              const SizedBox(height: 8),
-              Text(
-                displayName,
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-                style: Theme.of(context).textTheme.bodyMedium,
-              ),
-              const SizedBox(height: 4),
-              Text(
-                priceLabel,
-                style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                  color: listing.price == null
-                      ? Theme.of(context).colorScheme.onSurfaceVariant
-                      : Theme.of(context).colorScheme.onSurface,
-                ),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
       ),

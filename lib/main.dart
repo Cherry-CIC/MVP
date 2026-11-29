@@ -1,6 +1,7 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
+import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -13,6 +14,7 @@ import 'package:cherry_mvp/core/config/environment_config.dart';
 import 'package:cherry_mvp/core/config/responsive_text_scaler.dart';
 import 'package:cherry_mvp/core/router/router.dart';
 import 'package:cherry_mvp/core/services/safe_log.dart';
+import 'package:cherry_mvp/core/services/push_notification_service.dart';
 import 'package:cherry_mvp/core/utils/dependency.dart';
 import 'package:cherry_mvp/features/welcome/widgets/auth_gate.dart';
 import 'package:cherry_mvp/core/theme/theme_notifier.dart';
@@ -46,6 +48,7 @@ void main() async {
   }
   _verifyFirebaseAppOptions(Firebase.app().options, expectedFirebaseOptions);
   await _configureFirebaseEmulators();
+  FirebaseMessaging.onBackgroundMessage(firebaseMessagingBackgroundHandler);
 
   SharedPreferences prefs = await SharedPreferences.getInstance();
 

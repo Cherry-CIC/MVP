@@ -192,7 +192,7 @@ class _Api implements ApiService {
   String? deleteEndpoint;
 
   @override
-  Future<Result<T>> delete<T>(String endpoint) async {
+  Future<Result<T>> delete<T>(String endpoint, {dynamic data}) async {
     deleteCalls++;
     deleteEndpoint = endpoint;
     if (deleteException != null) throw deleteException!;

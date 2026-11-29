@@ -83,7 +83,7 @@ class _DeleteAccountApiService implements ApiService {
   int deleteCalls = 0;
 
   @override
-  Future<Result<T>> delete<T>(String endpoint) async {
+  Future<Result<T>> delete<T>(String endpoint, {dynamic data}) async {
     deleteCalls += 1;
     return Result.success(<String, dynamic>{'success': true} as T);
   }
