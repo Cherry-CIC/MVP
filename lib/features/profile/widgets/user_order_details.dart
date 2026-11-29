@@ -8,11 +8,13 @@ class UserOrderDetails extends StatelessWidget {
     this.onOrdersPressed,
     this.onSalesPressed,
     this.onLikedPressed,
+    this.showSales = false,
   });
 
   final VoidCallback? onOrdersPressed;
   final VoidCallback? onSalesPressed;
   final VoidCallback? onLikedPressed;
+  final bool showSales;
 
   @override
   Widget build(BuildContext context) {
@@ -32,14 +34,16 @@ class UserOrderDetails extends StatelessWidget {
                         assetPath: AppImages.profileOrder,
                       ),
                     ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: UserOrderTile(
-                        title: 'Sales',
-                        onPressed: onSalesPressed ?? () {},
-                        icon: Icons.sell_outlined,
+                    if (showSales) ...[
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: UserOrderTile(
+                          title: 'Sales',
+                          onPressed: onSalesPressed ?? () {},
+                          icon: Icons.sell_outlined,
+                        ),
                       ),
-                    ),
+                    ],
                     const SizedBox(width: 8),
                     Expanded(
                       child: UserOrderTile(
