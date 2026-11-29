@@ -10,14 +10,16 @@ import 'package:cherry_mvp/features/profile/widgets/profile_listings_section.dar
 import 'package:cherry_mvp/features/profile/widgets/user_activity_cards.dart';
 import 'package:cherry_mvp/features/profile/widgets/user_information_section.dart';
 import 'package:cherry_mvp/features/profile/widgets/user_order_details.dart';
+import 'package:cherry_mvp/features/sales/sales_view_model.dart';
 
 import '../auth/auth_view_model.dart';
 
 class ProfilePage extends StatefulWidget {
   final VoidCallback? onOrdersPressed;
+  final VoidCallback? onSalesPressed;
   final ValueChanged<int>? onTabSelected;
 
-  const ProfilePage({super.key, this.onOrdersPressed, this.onTabSelected});
+  const ProfilePage({super.key, this.onOrdersPressed, this.onSalesPressed, this.onTabSelected});
 
   @override
   State<ProfilePage> createState() => _ProfilePageState();
@@ -26,7 +28,9 @@ class ProfilePage extends StatefulWidget {
 class _ProfilePageState extends State<ProfilePage> {
   final ScrollController _scrollController = ScrollController();
   ProfileListingsViewModel? _listingsViewModel;
+  SalesViewModel? _salesViewModel;
   bool _hasInitialisedListings = false;
+  bool _hasInitialisedSales = false;
 
   final List<Color> charityColors = [
     Colors.red,
@@ -70,12 +74,22 @@ class _ProfilePageState extends State<ProfilePage> {
   void didChangeDependencies() {
     super.didChangeDependencies();
     _listingsViewModel = context.read<ProfileListingsViewModel>();
+    _salesViewModel = context.read<SalesViewModel?>();
 
     if (!_hasInitialisedListings) {
       _hasInitialisedListings = true;
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) {
           _listingsViewModel?.loadInitialListings();
+        }
+      });
+    }
+
+    if (!_hasInitialisedSales) {
+      _hasInitialisedSales = true;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) {
+          _salesViewModel?.loadSales();
         }
       });
     }
@@ -150,9 +164,13 @@ class _ProfilePageState extends State<ProfilePage> {
                   onProfilePressed: navigateToEditProfile,
                 ),
                 if (FeatureFlags.showProfileShortcutCards || FeatureFlags.showDonorDiscounts)
-                  UserOrderDetails(
-                    onOrdersPressed: widget.onOrdersPressed,
-                    onLikedPressed: navigateToLikedItems,
+                  Consumer<SalesViewModel?>(
+                    builder: (context, salesViewModel, _) => UserOrderDetails(
+                      onOrdersPressed: widget.onOrdersPressed,
+                      onSalesPressed: widget.onSalesPressed,
+                      onLikedPressed: navigateToLikedItems,
+                      showSales: salesViewModel?.sales.isNotEmpty ?? false,
+                    ),
                   ),
                 ProfileListingsSection(
                   onCreateListing: () async {

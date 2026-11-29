@@ -35,6 +35,15 @@ class ApiEndpoints {
   static const String paymentIntent = '$_apiPrefix/payment/create-payment-intent';
   static const String createOrder = '$_apiPrefix/order/create';
   static const String myOrders = '$_apiPrefix/order/my-orders';
+  static const String mySales = '$_apiPrefix/order/my-sales';
+  static String saleById(String saleId) {
+    return '$mySales/${Uri.encodeComponent(saleId)}';
+  }
+
+  static String saleShippingLabel(String saleId) {
+    return '${saleById(saleId)}/shipping-label';
+  }
+
   static String confirmOrderReceived(String orderId) {
     return '$_apiPrefix/order/${Uri.encodeComponent(orderId)}/confirm-received';
   }

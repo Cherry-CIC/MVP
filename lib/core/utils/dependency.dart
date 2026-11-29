@@ -31,6 +31,8 @@ import 'package:cherry_mvp/features/forgot_password/forgot_password_repository.d
 import 'package:cherry_mvp/features/forgot_password/forgot_password_viewmodel.dart';
 import 'package:cherry_mvp/features/orders/orders_repository.dart';
 import 'package:cherry_mvp/features/orders/orders_view_model.dart';
+import 'package:cherry_mvp/features/sales/sales_repository.dart';
+import 'package:cherry_mvp/features/sales/sales_view_model.dart';
 import 'package:cherry_mvp/features/notifications/notifications_repository.dart';
 import 'package:cherry_mvp/features/notifications/notifications_view_model.dart';
 import 'package:cherry_mvp/features/products/blocked_users.dart';
@@ -198,6 +200,9 @@ List<SingleChildWidget> buildProviders(SharedPreferences prefs) {
     Provider<IOrdersRepository>(
       create: (context) => OrdersRepository(Provider.of<ApiService>(context, listen: false)),
     ),
+    Provider<ISalesRepository>(
+      create: (context) => SalesRepository(Provider.of<ApiService>(context, listen: false)),
+    ),
     Provider<IProfileListingsRepository>(
       create: (context) => ProfileListingsRepository(
         Provider.of<ApiService>(context, listen: false),
@@ -351,6 +356,11 @@ List<SingleChildWidget> buildProviders(SharedPreferences prefs) {
     ChangeNotifierProvider<OrdersViewModel>(
       create: (context) => OrdersViewModel(
         repository: Provider.of<IOrdersRepository>(context, listen: false),
+      ),
+    ),
+    ChangeNotifierProvider<SalesViewModel>(
+      create: (context) => SalesViewModel(
+        repository: Provider.of<ISalesRepository>(context, listen: false),
       ),
     ),
     Provider<INotificationsRepository>(
