@@ -45,32 +45,45 @@ class OrderCard extends StatelessWidget {
                     ? 104.0
                     : (constraints.maxWidth * 0.34).clamp(104.0, 124.0).toDouble();
 
-                if (useFlexibleLayout) {
-                  return _FlexibleOrderLayout(
-                    order: order,
-                    imageSize: imageSize,
-                    sizeLabel: sizeLabel,
-                    priceLabel: priceLabel,
-                    statusLabel: statusLabel,
-                  );
-                }
-
                 return Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
+                  crossAxisAlignment: CrossAxisAlignment.center,
                   children: [
-                    _OrderImage(order: order, size: imageSize),
-                    const SizedBox(width: 12),
                     Expanded(
-                      child: ExcludeSemantics(
-                        child: ConstrainedBox(
-                          constraints: BoxConstraints(minHeight: imageSize),
-                          child: _OrderDetails(
-                            order: order,
-                            sizeLabel: sizeLabel,
-                            priceLabel: priceLabel,
-                            statusLabel: statusLabel,
-                          ),
-                        ),
+                      child: useFlexibleLayout
+                          ? _FlexibleOrderLayout(
+                              order: order,
+                              imageSize: imageSize,
+                              sizeLabel: sizeLabel,
+                              priceLabel: priceLabel,
+                              statusLabel: statusLabel,
+                            )
+                          : Row(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                _OrderImage(order: order, size: imageSize),
+                                const SizedBox(width: 12),
+                                Expanded(
+                                  child: ExcludeSemantics(
+                                    child: ConstrainedBox(
+                                      constraints: BoxConstraints(minHeight: imageSize),
+                                      child: _OrderDetails(
+                                        order: order,
+                                        sizeLabel: sizeLabel,
+                                        priceLabel: priceLabel,
+                                        statusLabel: statusLabel,
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                    ),
+                    const SizedBox(width: 4),
+                    ExcludeSemantics(
+                      child: Icon(
+                        Icons.chevron_right,
+                        size: 24,
+                        color: Theme.of(context).colorScheme.onSurfaceVariant,
                       ),
                     ),
                   ],
@@ -194,14 +207,6 @@ class _ProductIdentity extends StatelessWidget {
                 style: Theme.of(context).textTheme.titleMedium?.copyWith(
                   fontWeight: FontWeight.w700,
                 ),
-              ),
-            ),
-            const SizedBox(width: 6),
-            ExcludeSemantics(
-              child: Icon(
-                Icons.chevron_right,
-                size: 22,
-                color: Theme.of(context).colorScheme.onSurfaceVariant,
               ),
             ),
           ],
