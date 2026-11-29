@@ -31,6 +31,8 @@ import 'package:cherry_mvp/features/forgot_password/forgot_password_repository.d
 import 'package:cherry_mvp/features/forgot_password/forgot_password_viewmodel.dart';
 import 'package:cherry_mvp/features/orders/orders_repository.dart';
 import 'package:cherry_mvp/features/orders/orders_view_model.dart';
+import 'package:cherry_mvp/features/notifications/notifications_repository.dart';
+import 'package:cherry_mvp/features/notifications/notifications_view_model.dart';
 import 'package:cherry_mvp/features/products/blocked_users.dart';
 import 'package:cherry_mvp/features/products/product_repository.dart';
 import 'package:cherry_mvp/features/products/deleted_listings.dart';
@@ -66,6 +68,13 @@ List<SingleChildWidget> buildProviders(SharedPreferences prefs) {
       create: (context) => DioApiService(
         firebaseAuth: Provider.of<FirebaseAuth>(context, listen: false),
       ),
+    ),
+    Provider<PushNotificationService>(
+      create: (context) => PushNotificationService(
+        apiService: context.read<ApiService>(),
+        firebaseAuth: context.read<FirebaseAuth>(),
+      ),
+      dispose: (_, service) => service.dispose(),
     ),
     Provider<SafetyRepository>(
       create: (context) => SafetyRepository(
@@ -344,6 +353,14 @@ List<SingleChildWidget> buildProviders(SharedPreferences prefs) {
         repository: Provider.of<IOrdersRepository>(context, listen: false),
       ),
     ),
+    Provider<INotificationsRepository>(
+      create: (context) => NotificationsRepository(context.read<ApiService>()),
+    ),
+    ChangeNotifierProvider<NotificationsViewModel>(
+      create: (context) => NotificationsViewModel(
+        repository: context.read<INotificationsRepository>(),
+      ),
+    ),
     ChangeNotifierProvider<ProfileListingsViewModel>(
       create: (context) => ProfileListingsViewModel(
         deletedListings: context.read<DeletedListings>(),
@@ -396,6 +413,7 @@ List<SingleChildWidget> buildProviders(SharedPreferences prefs) {
         firebaseAuth: Provider.of<FirebaseAuth>(context, listen: false),
         firestore: Provider.of<FirebaseFirestore>(context, listen: false),
         apiService: Provider.of<ApiService>(context, listen: false),
+        pushNotificationService: Provider.of<PushNotificationService>(context, listen: false),
         clearUserState: () {
           Provider.of<ProductViewModel>(context, listen: false).clearUserState();
           Provider.of<BlockedUsers>(context, listen: false).clear();

@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:cherry_mvp/features/discover/discover_page.dart';
 import 'package:cherry_mvp/features/home/home_viewmodel.dart';
 import 'package:cherry_mvp/features/search/widgets/search.dart';
@@ -10,11 +11,13 @@ import 'package:cherry_mvp/core/router/nav_provider.dart';
 import 'package:cherry_mvp/features/donation/donation_page.dart';
 import 'package:cherry_mvp/features/home/widgets/bottom_nav_bar.dart';
 import 'package:cherry_mvp/features/home/widgets/home_screen.dart';
-import 'package:cherry_mvp/features/messages/message_page.dart';
+import 'package:cherry_mvp/features/notifications/notifications_page.dart';
+import 'package:cherry_mvp/features/notifications/models/notification_item.dart';
 import 'package:cherry_mvp/features/orders/orders_page.dart';
 import 'package:cherry_mvp/features/orders/widgets/delivery_reminder_host.dart';
 import 'package:cherry_mvp/features/profile/profile_page.dart';
 import 'package:cherry_mvp/features/profile/profile_listings_view_model.dart';
+import 'package:cherry_mvp/core/services/push_notification_service.dart';
 
 class HomePage extends StatefulWidget {
   const HomePage({super.key, this.deliveryTimer});
@@ -36,6 +39,9 @@ class _HomePageState extends State<HomePage> {
   final PageController _pageController = PageController();
   final GlobalKey<HomeScreenState> _homeScreenKey = GlobalKey<HomeScreenState>();
   NavigationProvider? _navigationProvider;
+  PushNotificationService? _pushNotificationService;
+  StreamSubscription<RemoteMessage>? _notificationTapSubscription;
+  StreamSubscription<RemoteMessage>? _foregroundNotificationSubscription;
 
   @override
   void didChangeDependencies() {
@@ -45,6 +51,64 @@ class _HomePageState extends State<HomePage> {
       _navigationProvider?.unregisterMainTabSelector(_onItemTapped);
       _navigationProvider = nextNavigator;
       _navigationProvider?.registerMainTabSelector(_onItemTapped);
+    }
+
+    final nextPushNotifications = context.read<PushNotificationService?>();
+    if (_pushNotificationService != nextPushNotifications) {
+      _notificationTapSubscription?.cancel();
+      _foregroundNotificationSubscription?.cancel();
+      _pushNotificationService = nextPushNotifications;
+      if (nextPushNotifications != null) {
+        _notificationTapSubscription = nextPushNotifications.notificationTaps.listen(_handleNotificationMessage);
+        _foregroundNotificationSubscription = nextPushNotifications.foregroundMessages.listen(
+          _showForegroundNotification,
+        );
+        final pendingMessage = nextPushNotifications.takePendingInitialMessage();
+        if (pendingMessage != null) {
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (mounted) _handleNotificationMessage(pendingMessage);
+          });
+        }
+      }
+    }
+  }
+
+  void _handleNotificationMessage(RemoteMessage message) {
+    if (!mounted) return;
+    _openNotificationDestination(message.data);
+  }
+
+  void _showForegroundNotification(RemoteMessage message) {
+    if (!mounted) return;
+    final notification = message.notification;
+    final title = notification?.title ?? message.data['title']?.toString() ?? 'New notification';
+    final body = notification?.body ?? message.data['body']?.toString() ?? '';
+    final messenger = ScaffoldMessenger.of(context);
+    messenger.hideCurrentSnackBar();
+    messenger.showSnackBar(
+      SnackBar(
+        content: Text(body.isEmpty ? title : '$title\n$body'),
+        action: SnackBarAction(
+          label: 'View',
+          onPressed: () => _openNotificationDestination(message.data),
+        ),
+      ),
+    );
+  }
+
+  void _handleInboxNotificationTap(NotificationItem notification) {
+    _openNotificationDestination(notification.data);
+  }
+
+  void _openNotificationDestination(Map<String, dynamic> data) {
+    final orderId = data['orderId']?.toString();
+    if (orderId != null && orderId.isNotEmpty) {
+      _onItemTapped(CherryNavIndices.profile);
+      _openOrders();
+      return;
+    }
+    if (FeatureFlags.showInbox) {
+      _onItemTapped(CherryNavIndices.inbox);
     }
   }
 
@@ -134,6 +198,8 @@ class _HomePageState extends State<HomePage> {
 
   @override
   void dispose() {
+    _notificationTapSubscription?.cancel();
+    _foregroundNotificationSubscription?.cancel();
     _navigationProvider?.unregisterMainTabSelector(_onItemTapped);
     _pageController.dispose();
     super.dispose();
@@ -158,7 +224,10 @@ class _HomePageState extends State<HomePage> {
               onOpenDiscover: () => _onItemTapped(CherryNavIndices.discover),
             ),
             const DiscoverPage(showBackButton: false),
-            if (FeatureFlags.showInbox) const MessagePage(),
+            if (FeatureFlags.showInbox)
+              NotificationsPage(
+                onNotificationTap: _handleInboxNotificationTap,
+              ),
             Stack(
               fit: StackFit.expand,
               children: [

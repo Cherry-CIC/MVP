@@ -15,7 +15,7 @@ abstract class ApiService {
   });
   Future<Result<T>> post<T>(String endpoint, {dynamic data});
   Future<Result<T>> put<T>(String endpoint, {dynamic data});
-  Future<Result<T>> delete<T>(String endpoint);
+  Future<Result<T>> delete<T>(String endpoint, {dynamic data});
 }
 
 class DioApiService implements ApiService {
@@ -173,10 +173,11 @@ class DioApiService implements ApiService {
   }
 
   @override
-  Future<Result<T>> delete<T>(String endpoint) async {
+  Future<Result<T>> delete<T>(String endpoint, {dynamic data}) async {
     try {
       final response = await _dio.delete(
         endpoint,
+        data: data,
         options: _safeOptions('DELETE', endpoint),
       );
       return Result.success(response.data as T, statusCode: response.statusCode);

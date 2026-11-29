@@ -10,6 +10,13 @@ class ApiEndpoints {
   // Auth sync
   static const String authSync = '$_apiPrefix/auth/sync';
 
+  // Push notifications
+  static const String notifications = '$_apiPrefix/notifications';
+  static const String notificationDevices = '$notifications/devices';
+  static const String notificationUnreadCount = '$notifications/unread-count';
+  static const String notificationReadAll = '$notifications/read-all';
+  static String notificationRead(String notificationId) => '$notifications/${Uri.encodeComponent(notificationId)}/read';
+
   // Versioned endpoints (if we need API versioning)
   static const String apiVersion = 'v1';
   static String versioned(String endpoint) => '/$apiVersion$endpoint';
