@@ -29,9 +29,9 @@ class SaleDetailsPage extends StatelessWidget {
               trailing: Text(_money(sale.totalAmountMinor, sale.currency), style: theme.textTheme.titleSmall),
             ),
           ),
-          const SizedBox(height: 16),
+          const SizedBox(height: 8),
           _InformationCard(sale: sale),
-          const SizedBox(height: 16),
+          const SizedBox(height: 8),
           Card(
             child: Padding(
               padding: const EdgeInsets.all(16),
@@ -67,7 +67,7 @@ class SaleDetailsPage extends StatelessWidget {
               ),
             ),
           ),
-          const SizedBox(height: 16),
+          const SizedBox(height: 8),
           OrderStatusTimeline(order: sale),
         ],
       ),
