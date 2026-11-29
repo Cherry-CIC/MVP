@@ -6,10 +6,12 @@ class UserOrderDetails extends StatelessWidget {
   const UserOrderDetails({
     super.key,
     this.onOrdersPressed,
+    this.onSalesPressed,
     this.onLikedPressed,
   });
 
   final VoidCallback? onOrdersPressed;
+  final VoidCallback? onSalesPressed;
   final VoidCallback? onLikedPressed;
 
   @override
@@ -28,6 +30,14 @@ class UserOrderDetails extends StatelessWidget {
                         title: AppStrings.profileUserOrders,
                         onPressed: onOrdersPressed ?? () {},
                         assetPath: AppImages.profileOrder,
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: UserOrderTile(
+                        title: 'Sales',
+                        onPressed: onSalesPressed ?? () {},
+                        icon: Icons.sell_outlined,
                       ),
                     ),
                     const SizedBox(width: 8),

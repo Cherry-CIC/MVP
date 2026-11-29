@@ -14,6 +14,8 @@ import 'package:cherry_mvp/features/home/widgets/home_screen.dart';
 import 'package:cherry_mvp/features/notifications/notifications_page.dart';
 import 'package:cherry_mvp/features/notifications/models/notification_item.dart';
 import 'package:cherry_mvp/features/orders/orders_page.dart';
+import 'package:cherry_mvp/features/sales/sales_page.dart';
+import 'package:cherry_mvp/features/sales/sales_view_model.dart';
 import 'package:cherry_mvp/features/orders/widgets/delivery_reminder_host.dart';
 import 'package:cherry_mvp/features/profile/profile_page.dart';
 import 'package:cherry_mvp/features/profile/profile_listings_view_model.dart';
@@ -36,6 +38,7 @@ class _HomePageState extends State<HomePage> {
 
   int _selectedIndex = CherryNavIndices.home;
   bool _showOrders = false;
+  bool _showSales = false;
   final PageController _pageController = PageController();
   final GlobalKey<HomeScreenState> _homeScreenKey = GlobalKey<HomeScreenState>();
   NavigationProvider? _navigationProvider;
@@ -113,14 +116,25 @@ class _HomePageState extends State<HomePage> {
   }
 
   void _openOrders() {
-    if (!_showOrders) {
-      setState(() => _showOrders = true);
-    }
+    setState(() {
+      _showOrders = true;
+      _showSales = false;
+    });
+  }
+
+  void _openSales() {
+    setState(() {
+      _showSales = true;
+      _showOrders = false;
+    });
   }
 
   void _showProfileRoot() {
-    if (_showOrders) {
-      setState(() => _showOrders = false);
+    if (_showOrders || _showSales) {
+      setState(() {
+        _showOrders = false;
+        _showSales = false;
+      });
     }
   }
 
@@ -165,7 +179,7 @@ class _HomePageState extends State<HomePage> {
     }
 
     if (index == CherryNavIndices.profile) {
-      if (_showOrders) {
+      if (_showOrders || _showSales) {
         _showProfileRoot();
       }
       if (_selectedIndex == CherryNavIndices.profile) {
@@ -191,6 +205,7 @@ class _HomePageState extends State<HomePage> {
       _selectedIndex = nextSelectedIndex;
       if (index != _profilePageIndex) {
         _showOrders = false;
+        _showSales = false;
       }
     });
     DeliveryReminderHost.setHomeSelected(context, index == _homePageIndex);
@@ -208,9 +223,9 @@ class _HomePageState extends State<HomePage> {
   @override
   Widget build(BuildContext context) {
     return PopScope(
-      canPop: !_showOrders,
+      canPop: !_showOrders && !_showSales,
       onPopInvokedWithResult: (didPop, _) {
-        if (!didPop && _showOrders) {
+        if (!didPop && (_showOrders || _showSales)) {
           _showProfileRoot();
         }
       },
@@ -232,16 +247,22 @@ class _HomePageState extends State<HomePage> {
               fit: StackFit.expand,
               children: [
                 Offstage(
-                  offstage: _showOrders,
+                  offstage: _showOrders || _showSales,
                   child: TickerMode(
-                    enabled: !_showOrders,
+                    enabled: !_showOrders && !_showSales,
                     child: ProfilePage(
                       onOrdersPressed: _openOrders,
+                      onSalesPressed: _openSales,
                       onTabSelected: _onItemTapped,
                     ),
                   ),
                 ),
                 if (_showOrders) MyOrdersPage(onBack: _showProfileRoot),
+                if (_showSales)
+                  ChangeNotifierProvider.value(
+                    value: context.read<SalesViewModel>(),
+                    child: SalesPage(onBack: _showProfileRoot),
+                  ),
               ],
             ),
           ],

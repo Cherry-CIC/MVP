@@ -15,9 +15,10 @@ import '../auth/auth_view_model.dart';
 
 class ProfilePage extends StatefulWidget {
   final VoidCallback? onOrdersPressed;
+  final VoidCallback? onSalesPressed;
   final ValueChanged<int>? onTabSelected;
 
-  const ProfilePage({super.key, this.onOrdersPressed, this.onTabSelected});
+  const ProfilePage({super.key, this.onOrdersPressed, this.onSalesPressed, this.onTabSelected});
 
   @override
   State<ProfilePage> createState() => _ProfilePageState();
@@ -152,6 +153,7 @@ class _ProfilePageState extends State<ProfilePage> {
                 if (FeatureFlags.showProfileShortcutCards || FeatureFlags.showDonorDiscounts)
                   UserOrderDetails(
                     onOrdersPressed: widget.onOrdersPressed,
+                    onSalesPressed: widget.onSalesPressed,
                     onLikedPressed: navigateToLikedItems,
                   ),
                 ProfileListingsSection(

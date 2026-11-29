@@ -23,6 +23,7 @@ class OrderSummary {
   final String deliveryAddressSummary;
   final DateTime? createdAt;
   final String shipmentStatus;
+  final String labelUrl;
 
   DateTime? get confirmationDeadline => deliveredAt?.add(const Duration(hours: 48));
 
@@ -51,6 +52,7 @@ class OrderSummary {
     this.deliveryAddressSummary = '',
     this.createdAt,
     this.shipmentStatus = '',
+    this.labelUrl = '',
   });
 
   static OrderSummary? tryFromOrderJson(dynamic value) {
@@ -94,6 +96,7 @@ class OrderSummary {
       deliveryAddressSummary: _readString(json['deliveryAddressSummary']),
       createdAt: DateTime.tryParse(_readString(json['createdAt'])),
       shipmentStatus: _readString(shipment?['status']),
+      labelUrl: _readFirstString([json['labelUrl'], shipment?['labelUrl']]),
     );
   }
 
@@ -118,6 +121,7 @@ class OrderSummary {
     String? deliveryAddressSummary,
     DateTime? createdAt,
     String? shipmentStatus,
+    String? labelUrl,
   }) {
     return OrderSummary(
       id: id,
@@ -139,6 +143,7 @@ class OrderSummary {
       deliveryAddressSummary: deliveryAddressSummary ?? this.deliveryAddressSummary,
       createdAt: createdAt ?? this.createdAt,
       shipmentStatus: shipmentStatus ?? this.shipmentStatus,
+      labelUrl: labelUrl ?? this.labelUrl,
       deliveryState: deliveryState ?? this.deliveryState,
       deliveryLabel: deliveryLabel ?? this.deliveryLabel,
     );
