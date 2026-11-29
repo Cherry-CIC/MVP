@@ -24,6 +24,9 @@ class OrderSummary {
   final DateTime? createdAt;
   final String shipmentStatus;
   final String labelUrl;
+  final String recipientName;
+  final String recipientTelephone;
+  final String buyerEmail;
 
   DateTime? get confirmationDeadline => deliveredAt?.add(const Duration(hours: 48));
 
@@ -53,6 +56,9 @@ class OrderSummary {
     this.createdAt,
     this.shipmentStatus = '',
     this.labelUrl = '',
+    this.recipientName = '',
+    this.recipientTelephone = '',
+    this.buyerEmail = '',
   });
 
   static OrderSummary? tryFromOrderJson(dynamic value) {
@@ -70,6 +76,7 @@ class OrderSummary {
     final productName = _readString(json['productName']);
     final imageUrl = _readString(json['imageUrl']);
     final shipment = json['shipment'] is Map ? Map<String, dynamic>.from(json['shipment'] as Map) : null;
+    final shipping = json['shipping'] is Map ? Map<String, dynamic>.from(json['shipping'] as Map) : null;
     final deliveredAt = DateTime.tryParse(_readString(shipment?['deliveredAt']));
 
     return OrderSummary(
@@ -97,6 +104,9 @@ class OrderSummary {
       createdAt: DateTime.tryParse(_readString(json['createdAt'])),
       shipmentStatus: _readString(shipment?['status']),
       labelUrl: _readFirstString([json['labelUrl'], shipment?['labelUrl']]),
+      recipientName: _readString(shipping?['name']),
+      recipientTelephone: _readString(shipping?['telephone']),
+      buyerEmail: _readString(json['email']),
     );
   }
 
@@ -122,6 +132,9 @@ class OrderSummary {
     DateTime? createdAt,
     String? shipmentStatus,
     String? labelUrl,
+    String? recipientName,
+    String? recipientTelephone,
+    String? buyerEmail,
   }) {
     return OrderSummary(
       id: id,
@@ -144,6 +157,9 @@ class OrderSummary {
       createdAt: createdAt ?? this.createdAt,
       shipmentStatus: shipmentStatus ?? this.shipmentStatus,
       labelUrl: labelUrl ?? this.labelUrl,
+      recipientName: recipientName ?? this.recipientName,
+      recipientTelephone: recipientTelephone ?? this.recipientTelephone,
+      buyerEmail: buyerEmail ?? this.buyerEmail,
       deliveryState: deliveryState ?? this.deliveryState,
       deliveryLabel: deliveryLabel ?? this.deliveryLabel,
     );

@@ -1,4 +1,5 @@
 import 'package:cherry_mvp/features/orders/models/order_summary.dart';
+import 'package:cherry_mvp/features/orders/widgets/order_status_timeline.dart';
 import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 
@@ -24,23 +25,9 @@ class SaleDetailsPage extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 16),
-          Card(
-            child: Padding(
-              padding: const EdgeInsets.all(16),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text('Order status', style: theme.textTheme.titleMedium),
-                  const SizedBox(height: 8),
-                  Text(sale.deliveryLabel.isEmpty ? _pretty(sale.deliveryState) : sale.deliveryLabel),
-                  if (sale.shipmentStatus.isNotEmpty) ...[
-                    const SizedBox(height: 4),
-                    Text('Shipment: ${_pretty(sale.shipmentStatus)}'),
-                  ],
-                ],
-              ),
-            ),
-          ),
+          OrderStatusTimeline(order: sale),
+          const SizedBox(height: 16),
+          _InformationCard(sale: sale),
           const SizedBox(height: 16),
           Card(
             child: Padding(
@@ -56,6 +43,9 @@ class SaleDetailsPage extends StatelessWidget {
                     const SizedBox(height: 8),
                     Text(sale.deliveryAddressSummary),
                   ],
+                  if (sale.recipientName.isNotEmpty) Text('Recipient: ${sale.recipientName}'),
+                  if (sale.recipientTelephone.isNotEmpty) Text('Phone: ${sale.recipientTelephone}'),
+                  if (sale.buyerEmail.isNotEmpty) Text('Buyer email: ${sale.buyerEmail}'),
                   if (sale.trackingUrl.isNotEmpty) ...[
                     const SizedBox(height: 12),
                     OutlinedButton.icon(
@@ -85,9 +75,43 @@ class SaleDetailsPage extends StatelessWidget {
   String _money(int? minor, String currency) => minor == null
       ? 'Price unavailable'
       : '${currency.isEmpty ? 'GBP' : currency} ${(minor / 100).toStringAsFixed(2)}';
-  String _pretty(String value) => value
-      .replaceAll('_', ' ')
-      .split(' ')
-      .map((part) => part.isEmpty ? part : '${part[0].toUpperCase()}${part.substring(1)}')
-      .join(' ');
+}
+
+class _InformationCard extends StatelessWidget {
+  final OrderSummary sale;
+
+  const _InformationCard({required this.sale});
+
+  @override
+  Widget build(BuildContext context) {
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text('Order information', style: Theme.of(context).textTheme.titleMedium),
+            const SizedBox(height: 12),
+            _row('Order ID', sale.id),
+            if (sale.paymentState.isNotEmpty) _row('Payment', _pretty(sale.paymentState)),
+            if (sale.createdAt != null)
+              _row('Placed', '${sale.createdAt!.day}/${sale.createdAt!.month}/${sale.createdAt!.year}'),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _row(String label, String value) => Padding(
+    padding: const EdgeInsets.only(bottom: 10),
+    child: Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        SizedBox(width: 96, child: Text(label)),
+        Expanded(child: Text(value)),
+      ],
+    ),
+  );
+
+  String _pretty(String value) => value.replaceAll('_', ' ');
 }
