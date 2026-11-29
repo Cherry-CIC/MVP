@@ -250,17 +250,36 @@ class _OrderListItem extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return OrderCard(
-      key: ValueKey(order.id),
-      order: order,
-      onTap: () => Navigator.of(context).push(
+    final isAwaitingConfirmation = order.deliveryState.trim().toLowerCase() == 'awaiting_confirmation';
+
+    void openDetails() {
+      Navigator.of(context).push(
         MaterialPageRoute(
           builder: (_) => OrderDetailsPage(
             orderId: order.id,
             viewModel: viewModel,
           ),
         ),
-      ),
+      );
+    }
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        OrderCard(
+          key: ValueKey(order.id),
+          order: order,
+          onTap: openDetails,
+        ),
+        if (isAwaitingConfirmation) ...[
+          const SizedBox(height: 8),
+          FilledButton.tonalIcon(
+            onPressed: () => OrderActions.viewItem(context, order, viewModel),
+            icon: const Icon(Icons.fact_check_outlined),
+            label: const Text('Review & confirm'),
+          ),
+        ],
+      ],
     );
   }
 }
