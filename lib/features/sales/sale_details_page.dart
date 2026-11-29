@@ -59,7 +59,7 @@ class SaleDetailsPage extends StatelessWidget {
                       label: const Text('Track shipment'),
                     ),
                   ],
-                  if (sale.labelUrl.isNotEmpty) ...[
+                  if (sale.shippingLabelAvailable) ...[
                     const SizedBox(height: 8),
                     FilledButton.icon(
                       onPressed: () => _downloadQr(context),

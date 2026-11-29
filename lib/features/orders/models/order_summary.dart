@@ -23,7 +23,7 @@ class OrderSummary {
   final String deliveryAddressSummary;
   final DateTime? createdAt;
   final String shipmentStatus;
-  final String labelUrl;
+  final bool shippingLabelAvailable;
   final String recipientName;
   final String recipientTelephone;
   final String buyerEmail;
@@ -55,7 +55,7 @@ class OrderSummary {
     this.deliveryAddressSummary = '',
     this.createdAt,
     this.shipmentStatus = '',
-    this.labelUrl = '',
+    this.shippingLabelAvailable = false,
     this.recipientName = '',
     this.recipientTelephone = '',
     this.buyerEmail = '',
@@ -103,7 +103,7 @@ class OrderSummary {
       deliveryAddressSummary: _readString(json['deliveryAddressSummary']),
       createdAt: DateTime.tryParse(_readString(json['createdAt'])),
       shipmentStatus: _readString(shipment?['status']),
-      labelUrl: _readFirstString([json['labelUrl'], shipment?['labelUrl']]),
+      shippingLabelAvailable: json['shippingLabelAvailable'] == true || shipment?['shippingLabelAvailable'] == true,
       recipientName: _readString(shipping?['name']),
       recipientTelephone: _readString(shipping?['telephone']),
       buyerEmail: _readString(json['email']),
@@ -131,7 +131,7 @@ class OrderSummary {
     String? deliveryAddressSummary,
     DateTime? createdAt,
     String? shipmentStatus,
-    String? labelUrl,
+    bool? shippingLabelAvailable,
     String? recipientName,
     String? recipientTelephone,
     String? buyerEmail,
@@ -156,7 +156,7 @@ class OrderSummary {
       deliveryAddressSummary: deliveryAddressSummary ?? this.deliveryAddressSummary,
       createdAt: createdAt ?? this.createdAt,
       shipmentStatus: shipmentStatus ?? this.shipmentStatus,
-      labelUrl: labelUrl ?? this.labelUrl,
+      shippingLabelAvailable: shippingLabelAvailable ?? this.shippingLabelAvailable,
       recipientName: recipientName ?? this.recipientName,
       recipientTelephone: recipientTelephone ?? this.recipientTelephone,
       buyerEmail: buyerEmail ?? this.buyerEmail,
