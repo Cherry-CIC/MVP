@@ -43,9 +43,14 @@ final class SalesRepository implements ISalesRepository {
       );
       final enrichedSales = <OrderSummary>[];
       for (var index = 0; index < sales.length; index++) {
-        final imageUrl = products[index];
+        final product = products[index];
         enrichedSales.add(
-          imageUrl.isEmpty ? sales[index] : sales[index].copyWith(imageUrl: imageUrl),
+          product.isEmpty
+              ? sales[index]
+              : sales[index].copyWith(
+                  imageUrl: product.imageUrl,
+                  size: product.size,
+                ),
         );
       }
       return Result.success(enrichedSales);
@@ -54,34 +59,37 @@ final class SalesRepository implements ISalesRepository {
     }
   }
 
-  Future<String> _fetchProductImage(String productId) async {
+  Future<_SaleProductDetails> _fetchProductImage(String productId) async {
     if (productId.trim().isEmpty) {
-      return '';
+      return const _SaleProductDetails.empty();
     }
 
     try {
       final result = await _apiService.get<dynamic>(ApiEndpoints.productById(productId));
       if (!result.isSuccess || result.value is! Map) {
-        return '';
+        return const _SaleProductDetails.empty();
       }
       final response = result.value as Map;
       final data = response['data'];
       if (data is! Map) {
-        return '';
+        return const _SaleProductDetails.empty();
       }
       final rawImages = data['product_images'] ?? data['images'] ?? data['productImages'];
-      if (rawImages is! List) {
-        return '';
-      }
-      for (final image in rawImages) {
-        if (image is String && image.trim().isNotEmpty) {
-          return image.trim();
+      var imageUrl = '';
+      if (rawImages is List) {
+        for (final image in rawImages) {
+          if (image is String && image.trim().isNotEmpty) {
+            imageUrl = image.trim();
+            break;
+          }
         }
       }
+      final size = data['size'] is String ? (data['size'] as String).trim() : '';
+      return _SaleProductDetails(imageUrl: imageUrl, size: size);
     } catch (_) {
       // The sale remains usable when a listing image cannot be loaded.
     }
-    return '';
+    return const _SaleProductDetails.empty();
   }
 
   @override
@@ -96,4 +104,15 @@ final class SalesRepository implements ISalesRepository {
       return Result.failure('Could not download the shipping QR code');
     }
   }
+}
+
+final class _SaleProductDetails {
+  final String imageUrl;
+  final String size;
+
+  const _SaleProductDetails({required this.imageUrl, required this.size});
+
+  const _SaleProductDetails.empty() : imageUrl = '', size = '';
+
+  bool get isEmpty => imageUrl.isEmpty && size.isEmpty;
 }
