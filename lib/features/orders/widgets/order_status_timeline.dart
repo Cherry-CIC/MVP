@@ -87,14 +87,22 @@ class _StatusStep extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final color = complete ? Theme.of(context).colorScheme.primary : Theme.of(context).colorScheme.outline;
+    final colors = Theme.of(context).colorScheme;
+    // `outline` is intentionally subtle and can become too faint in light mode.
+    // Keep inactive labels readable while retaining a softer connector line.
+    final color = complete ? colors.primary : colors.onSurfaceVariant;
     return Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Column(
           children: [
             Icon(complete ? Icons.check_circle : Icons.radio_button_unchecked, size: 20, color: color),
-            if (!isLast) Container(width: 2, height: 24, color: complete ? color : color.withValues(alpha: .35)),
+            if (!isLast)
+              Container(
+                width: 2,
+                height: 24,
+                color: complete ? color : colors.outlineVariant,
+              ),
           ],
         ),
         const SizedBox(width: 12),
