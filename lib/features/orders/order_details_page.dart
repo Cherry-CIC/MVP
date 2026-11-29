@@ -166,6 +166,34 @@ class _ConfirmationPanel extends StatelessWidget {
                 label: const Text('Confirm receipt'),
               ),
             ),
+            const SizedBox(height: 8),
+            SizedBox(
+              width: double.infinity,
+              child: TextButton.icon(
+                onPressed: () async {
+                  final choice = await showDialog<_DisputeChoice>(
+                    context: context,
+                    builder: (_) => const _DisputeDialog(),
+                  );
+                  if (!context.mounted || choice == null) return;
+                  final result = await viewModel.submitOrderDispute(
+                    order.id,
+                    reason: choice.reason,
+                    message: choice.message,
+                  );
+                  if (!context.mounted) return;
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    SnackBar(
+                      content: Text(
+                        result.isSuccess ? 'Dispute submitted' : result.error ?? 'Could not submit the dispute',
+                      ),
+                    ),
+                  );
+                },
+                icon: const Icon(Icons.report_problem_outlined),
+                label: const Text('Raise dispute'),
+              ),
+            ),
           ],
         ),
       ),
@@ -241,6 +269,75 @@ class _InfoAction extends StatelessWidget {
           label: Text(label),
         ),
       ),
+    );
+  }
+}
+
+class _DisputeChoice {
+  final String reason;
+  final String message;
+
+  const _DisputeChoice({required this.reason, required this.message});
+}
+
+class _DisputeDialog extends StatefulWidget {
+  const _DisputeDialog();
+
+  @override
+  State<_DisputeDialog> createState() => _DisputeDialogState();
+}
+
+class _DisputeDialogState extends State<_DisputeDialog> {
+  String _reason = 'wrong_item';
+  final TextEditingController _messageController = TextEditingController();
+
+  @override
+  void dispose() {
+    _messageController.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: const Text('Raise dispute'),
+      content: SizedBox(
+        width: 420,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            DropdownButtonFormField<String>(
+              initialValue: _reason,
+              items: const [
+                DropdownMenuItem(value: 'wrong_item', child: Text('Wrong item')),
+                DropdownMenuItem(value: 'item_not_as_described', child: Text('Item not as described')),
+                DropdownMenuItem(value: 'item_arrived_damaged', child: Text('Item arrived damaged')),
+                DropdownMenuItem(value: 'something_else', child: Text('Something else')),
+              ],
+              onChanged: (value) => setState(() => _reason = value ?? _reason),
+              decoration: const InputDecoration(labelText: 'Reason'),
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              controller: _messageController,
+              maxLines: 4,
+              decoration: const InputDecoration(
+                labelText: 'Tell us what went wrong',
+                border: OutlineInputBorder(),
+              ),
+            ),
+          ],
+        ),
+      ),
+      actions: [
+        TextButton(onPressed: () => Navigator.of(context).pop(), child: const Text('Cancel')),
+        FilledButton(
+          onPressed: () => Navigator.of(context).pop(
+            _DisputeChoice(reason: _reason, message: _messageController.text),
+          ),
+          child: const Text('Submit'),
+        ),
+      ],
     );
   }
 }
