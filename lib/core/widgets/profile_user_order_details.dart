@@ -40,7 +40,11 @@ class UserOrderTile extends StatelessWidget {
               bottom: 8,
               right: 8,
               child: icon != null
-                  ? Icon(icon, size: iconSize)
+                  ? Icon(
+                      icon,
+                      size: iconSize,
+                      color: Theme.of(context).colorScheme.onSurfaceVariant,
+                    )
                   : Image.asset(assetPath!, height: iconSize, width: iconSize),
             ),
           ],
