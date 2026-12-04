@@ -1,0 +1,82 @@
+import 'package:cherry_mvp/core/utils/status.dart';
+import 'package:cherry_mvp/features/impact/impact_repository.dart';
+import 'package:cherry_mvp/features/impact/models/impact_summary.dart';
+import 'package:flutter/foundation.dart';
+
+enum ImpactView { total, bought, sold }
+
+class ImpactViewModel extends ChangeNotifier {
+  final IImpactRepository repository;
+
+  ImpactViewModel({required this.repository});
+
+  Status _status = Status.uninitialized;
+  ImpactSummary? _summary;
+  ImpactView _selectedView = ImpactView.total;
+  int _requestId = 0;
+  bool _isDisposed = false;
+
+  Status get status => _status;
+  ImpactSummary? get summary => _summary;
+  ImpactView get selectedView => _selectedView;
+
+  ImpactBreakdown get selectedBreakdown {
+    final summary = _summary;
+    if (summary == null) {
+      return ImpactBreakdown.empty;
+    }
+    return switch (_selectedView) {
+      ImpactView.total => summary.total,
+      ImpactView.bought => summary.bought,
+      ImpactView.sold => summary.sold,
+    };
+  }
+
+  Future<void> loadImpact() async {
+    final requestId = ++_requestId;
+    _status = Status.loading;
+    _notifyIfActive();
+
+    final result = await repository.fetchMyImpact();
+    if (_isDisposed || requestId != _requestId) {
+      return;
+    }
+
+    if (result.isSuccess && result.value != null) {
+      _summary = result.value;
+      _status = Status.success;
+    } else {
+      _summary = null;
+      _status = Status.failure(result.error ?? 'Could not load your impact');
+    }
+    _notifyIfActive();
+  }
+
+  void selectView(ImpactView view) {
+    if (view == _selectedView) {
+      return;
+    }
+    _selectedView = view;
+    _notifyIfActive();
+  }
+
+  void clear() {
+    _requestId++;
+    _summary = null;
+    _status = Status.uninitialized;
+    _selectedView = ImpactView.total;
+    _notifyIfActive();
+  }
+
+  void _notifyIfActive() {
+    if (!_isDisposed) {
+      notifyListeners();
+    }
+  }
+
+  @override
+  void dispose() {
+    _isDisposed = true;
+    super.dispose();
+  }
+}

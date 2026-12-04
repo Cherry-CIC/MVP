@@ -1,0 +1,110 @@
+import 'dart:async';
+
+import 'package:cherry_mvp/core/utils/result.dart';
+import 'package:cherry_mvp/core/utils/status.dart';
+import 'package:cherry_mvp/features/impact/impact_repository.dart';
+import 'package:cherry_mvp/features/impact/impact_view_model.dart';
+import 'package:cherry_mvp/features/impact/models/impact_summary.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+class _FakeImpactRepository implements IImpactRepository {
+  final Future<Result<ImpactSummary>> Function() _respond;
+
+  _FakeImpactRepository(this._respond);
+
+  @override
+  Future<Result<ImpactSummary>> fetchMyImpact() => _respond();
+}
+
+const _summary = ImpactSummary(
+  currency: 'GBP',
+  bought: ImpactBreakdown(
+    totalMinor: 2500,
+    byCharity: [CharityImpact(charityId: 'wateraid', name: 'WaterAid', amountMinor: 2500)],
+  ),
+  sold: ImpactBreakdown(
+    totalMinor: 1200,
+    byCharity: [CharityImpact(charityId: 'wateraid', name: 'WaterAid', amountMinor: 1200)],
+  ),
+  total: ImpactBreakdown(
+    totalMinor: 3700,
+    byCharity: [CharityImpact(charityId: 'wateraid', name: 'WaterAid', amountMinor: 3700)],
+  ),
+);
+
+void main() {
+  test('starts empty before anything is loaded', () {
+    final viewModel = ImpactViewModel(
+      repository: _FakeImpactRepository(() async => Result.success(_summary)),
+    );
+
+    expect(viewModel.status.type, StatusType.uninitialized);
+    expect(viewModel.summary, isNull);
+    expect(viewModel.selectedBreakdown.isEmpty, isTrue);
+  });
+
+  test('shows loading while waiting, then the total pie', () async {
+    final answer = Completer<Result<ImpactSummary>>();
+    final viewModel = ImpactViewModel(
+      repository: _FakeImpactRepository(() => answer.future),
+    );
+
+    final loading = viewModel.loadImpact();
+    expect(viewModel.status.type, StatusType.loading);
+
+    answer.complete(Result.success(_summary));
+    await loading;
+
+    expect(viewModel.status.type, StatusType.success);
+    expect(viewModel.selectedView, ImpactView.total);
+    expect(viewModel.selectedBreakdown.totalMinor, 3700);
+  });
+
+  test('shows the error message when loading fails', () async {
+    final viewModel = ImpactViewModel(
+      repository: _FakeImpactRepository(
+        () async => Result.failure('Could not load your impact'),
+      ),
+    );
+
+    await viewModel.loadImpact();
+
+    expect(viewModel.status.type, StatusType.failure);
+    expect(viewModel.status.message, 'Could not load your impact');
+    expect(viewModel.summary, isNull);
+  });
+
+  test('switching tabs shows the right pie and redraws the screen', () async {
+    final viewModel = ImpactViewModel(
+      repository: _FakeImpactRepository(() async => Result.success(_summary)),
+    );
+    await viewModel.loadImpact();
+
+    var redraws = 0;
+    viewModel.addListener(() => redraws++);
+
+    viewModel.selectView(ImpactView.bought);
+    expect(viewModel.selectedBreakdown.totalMinor, 2500);
+
+    viewModel.selectView(ImpactView.sold);
+    expect(viewModel.selectedBreakdown.totalMinor, 1200);
+
+    viewModel.selectView(ImpactView.sold);
+    expect(redraws, 2);
+  });
+
+  test('after sign-out, a late answer is ignored', () async {
+    final answer = Completer<Result<ImpactSummary>>();
+    final viewModel = ImpactViewModel(
+      repository: _FakeImpactRepository(() => answer.future),
+    );
+
+    final loading = viewModel.loadImpact();
+    viewModel.clear();
+    answer.complete(Result.success(_summary));
+    await loading;
+
+    expect(viewModel.summary, isNull);
+    expect(viewModel.status.type, StatusType.uninitialized);
+  });
+}
