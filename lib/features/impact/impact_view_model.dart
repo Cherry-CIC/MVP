@@ -60,13 +60,15 @@ class ImpactViewModel extends ChangeNotifier {
     _notifyIfActive();
   }
 
-  void clear() {
-    _requestId++;
-    _summary = null;
-    _status = Status.uninitialized;
-    _selectedView = ImpactView.total;
+  void clear({bool notify = true}) {
+  _requestId++;
+  _summary = null;
+  _status = Status.uninitialized;
+  _selectedView = ImpactView.total;
+  if (notify) {
     _notifyIfActive();
   }
+}
 
   void _notifyIfActive() {
     if (!_isDisposed) {
