@@ -121,15 +121,17 @@ class _ImpactMessage extends StatelessWidget {
       padding: const EdgeInsets.all(24),
       child: SizedBox(
         width: double.infinity,
-        child: Column(        mainAxisSize: MainAxisSize.min,
-        children: [
-          Text(
-            text,
-            textAlign: TextAlign.center,
-            style: Theme.of(context).textTheme.bodyMedium,
-          ),
-          ?action,
-        ],
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(
+              text,
+              textAlign: TextAlign.center,
+              style: Theme.of(context).textTheme.bodyMedium,
+            ),
+            ?action,
+          ],
+        ),
       ),
     );
   }
