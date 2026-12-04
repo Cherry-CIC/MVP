@@ -34,6 +34,9 @@ class FeatureFlags {
   // Hide static impact summaries for the MVP until impact data is live.
   static const bool showImpactSummaries = false;
 
+  // Show the live impact tracker (#565) on the profile page once /api/impact/me is deployed.
+  static const bool showImpactTracker = false;
+
   // Display the locally filtered Discover charity categories for the MVP.
   static const bool showDiscoverSelectionBar = true;
 

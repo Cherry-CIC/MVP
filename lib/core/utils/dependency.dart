@@ -29,6 +29,8 @@ import 'package:cherry_mvp/features/login/login_repository.dart';
 import 'package:cherry_mvp/features/login/login_viewmodel.dart';
 import 'package:cherry_mvp/features/forgot_password/forgot_password_repository.dart';
 import 'package:cherry_mvp/features/forgot_password/forgot_password_viewmodel.dart';
+import 'package:cherry_mvp/features/impact/impact_repository.dart';
+import 'package:cherry_mvp/features/impact/impact_view_model.dart';
 import 'package:cherry_mvp/features/orders/orders_repository.dart';
 import 'package:cherry_mvp/features/orders/orders_view_model.dart';
 import 'package:cherry_mvp/features/products/blocked_users.dart';
@@ -189,6 +191,9 @@ List<SingleChildWidget> buildProviders(SharedPreferences prefs) {
     Provider<IOrdersRepository>(
       create: (context) => OrdersRepository(Provider.of<ApiService>(context, listen: false)),
     ),
+    Provider<IImpactRepository>(
+      create: (context) => ImpactRepository(Provider.of<ApiService>(context, listen: false)),
+    ),
     Provider<IProfileListingsRepository>(
       create: (context) => ProfileListingsRepository(
         Provider.of<ApiService>(context, listen: false),
@@ -337,6 +342,11 @@ List<SingleChildWidget> buildProviders(SharedPreferences prefs) {
           listen: false,
         ),
         navigator: Provider.of<NavigationProvider>(context, listen: false),
+      ),
+    ),
+    ChangeNotifierProvider<ImpactViewModel>(
+      create: (context) => ImpactViewModel(
+        repository: Provider.of<IImpactRepository>(context, listen: false),
       ),
     ),
     ChangeNotifierProvider<OrdersViewModel>(

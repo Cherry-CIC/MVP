@@ -10,6 +10,7 @@ import 'package:cherry_mvp/features/profile/widgets/profile_listings_section.dar
 import 'package:cherry_mvp/features/profile/widgets/user_activity_cards.dart';
 import 'package:cherry_mvp/features/profile/widgets/user_information_section.dart';
 import 'package:cherry_mvp/features/profile/widgets/user_order_details.dart';
+import 'package:cherry_mvp/features/impact/widgets/impact_section.dart';
 
 import '../auth/auth_view_model.dart';
 
@@ -164,6 +165,11 @@ class _ProfilePageState extends State<ProfilePage> {
                     }
                   },
                 ),
+                if (FeatureFlags.showImpactTracker) ...[
+                  const SizedBox(height: 16),
+                  const ImpactSection(),
+                  const SizedBox(height: 24),
+                ],
                 if (FeatureFlags.showImpactSummaries) ...[
                   SizedBox(height: 16),
                   DonationChart(
