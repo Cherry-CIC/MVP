@@ -1,5 +1,4 @@
 import 'dart:async';
-
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_native_splash/flutter_native_splash.dart';
@@ -70,6 +69,10 @@ class _AuthGateState extends State<AuthGate> {
         final user = snapshot.data;
         if (user != null) {
           unawaited(_markWelcomeSeen());
+          // email verification removed. See https://github.com/Cherry-CIC/MVP/issues/428
+          // If user is logged in and the email has been verified, then go to home page,
+          // else show the check your email page
+          // if (user.emailVerified) {
           return const PostAuthUsernameGate();
         }
 

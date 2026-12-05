@@ -78,13 +78,16 @@ class _PostAuthUsernameGateState extends State<PostAuthUsernameGate> {
 
     try {
       final prefs = widget.preferences ?? await SharedPreferences.getInstance();
+      final welcomeSeen = prefs.getBool('welcome_seen') ?? false;
       await prefs.clear();
+      if (welcomeSeen) await prefs.setBool('welcome_seen', true);
     } catch (_) {}
   }
 
   @override
   Widget build(BuildContext context) {
-    final currentUser = widget.currentUserOverride ??
+    final currentUser =
+        widget.currentUserOverride ??
         (widget.firebaseAuth ?? FirebaseAuth.instance).currentUser;
 
     if (currentUser == null) {

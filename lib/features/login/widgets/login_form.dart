@@ -1,3 +1,4 @@
+import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:fluttertoast/fluttertoast.dart';
 import 'package:provider/provider.dart';
@@ -7,6 +8,7 @@ import 'package:cherry_mvp/core/utils/utils.dart';
 import 'package:cherry_mvp/core/router/router.dart';
 import 'package:cherry_mvp/features/welcome/widgets/auth_form_shell.dart';
 import 'package:cherry_mvp/features/shared_widgets/labeled_input_field.dart';
+import 'package:cherry_mvp/features/welcome/widgets/button_style.dart';
 
 class LoginForm extends StatefulWidget {
   const LoginForm({super.key});
@@ -32,7 +34,9 @@ class LoginFormState extends State<LoginForm> {
   void initState() {
     super.initState();
     _emailFocus.addListener(() => _onFocusChanged(_emailFocus, _emailKey));
-    _passwordFocus.addListener(() => _onFocusChanged(_passwordFocus, _passwordKey));
+    _passwordFocus.addListener(
+      () => _onFocusChanged(_passwordFocus, _passwordKey),
+    );
   }
 
   void _onFocusChanged(FocusNode node, GlobalKey key) {
@@ -76,6 +80,58 @@ class LoginFormState extends State<LoginForm> {
             children: [
               const SizedBox(height: 16),
 
+              Consumer<LoginViewModel>(
+                builder: (context, viewModel, child) {
+                  if (viewModel.status.type == StatusType.loading) {
+                    return const SizedBox.shrink();
+                  }
+                  return Column(
+                    children: [
+                      if (Platform.isIOS)
+                        SocialLoginButton(
+                          label: AppStrings.continueWithApple,
+                          iconAsset: AppImages.authAppleIcon,
+                          onPressed: () => viewModel.signInWithApple(
+                            onSuccess: navigator.goBack,
+                          ),
+                        ),
+                      if (Platform.isIOS) const SizedBox(height: 10),
+                      SocialLoginButton(
+                        label: AppStrings.continueWithGoogle,
+                        iconAsset: AppImages.authGoogleIcon,
+                        onPressed: () => viewModel.signInWithGoogle(
+                          onSuccess: navigator.goBack,
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: Divider(
+                              color: Theme.of(
+                                context,
+                              ).colorScheme.onSurfaceVariant,
+                            ),
+                          ),
+                          Padding(
+                            padding: const EdgeInsets.symmetric(horizontal: 8),
+                            child: Text(AppStrings.or),
+                          ),
+                          Expanded(
+                            child: Divider(
+                              color: Theme.of(
+                                context,
+                              ).colorScheme.onSurfaceVariant,
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 12),
+                    ],
+                  );
+                },
+              ),
+
               // Email Field
               LabeledInputField(
                 label: 'Email',
@@ -102,7 +158,8 @@ class LoginFormState extends State<LoginForm> {
               Align(
                 alignment: AlignmentDirectional.centerEnd,
                 child: TextButton(
-                  onPressed: () => navigator.navigateTo(AppRoutes.forgotPassword),
+                  onPressed: () =>
+                      navigator.navigateTo(AppRoutes.forgotPassword),
                   child: const Text(AppStrings.forgotPassword),
                 ),
               ),
@@ -117,22 +174,32 @@ class LoginFormState extends State<LoginForm> {
                               width: double.infinity,
                               child: FilledButton(
                                 onPressed: () async {
-                                  final trimmedEmail = _emailController.text.trim();
+                                  final trimmedEmail = _emailController.text
+                                      .trim();
 
-                                  _emailController.value = _emailController.value.copyWith(
-                                    text: trimmedEmail,
-                                    selection: TextSelection.collapsed(offset: trimmedEmail.length),
-                                  );
+                                  _emailController.value = _emailController
+                                      .value
+                                      .copyWith(
+                                        text: trimmedEmail,
+                                        selection: TextSelection.collapsed(
+                                          offset: trimmedEmail.length,
+                                        ),
+                                      );
 
                                   if (_formKey.currentState!.validate()) {
                                     await viewModel.login(
                                       trimmedEmail,
                                       _passwordController.text,
                                     );
-                                    if (viewModel.status.type == StatusType.success) {
-                                      Fluttertoast.showToast(msg: "Login Successful");
+                                    if (viewModel.status.type ==
+                                        StatusType.success) {
+                                      Fluttertoast.showToast(
+                                        msg: "Login Successful",
+                                      );
                                     } else {
-                                      Fluttertoast.showToast(msg: viewModel.status.message ?? "");
+                                      Fluttertoast.showToast(
+                                        msg: viewModel.status.message ?? "",
+                                      );
                                     }
                                   }
                                 },
@@ -153,7 +220,8 @@ class LoginFormState extends State<LoginForm> {
                   children: [
                     const Text(AppStrings.noAccountPrompt),
                     TextButton(
-                      onPressed: () => navigator.replaceWith(AppRoutes.register),
+                      onPressed: () =>
+                          navigator.replaceWith(AppRoutes.register),
                       child: const Text(AppStrings.createOne),
                     ),
                   ],
