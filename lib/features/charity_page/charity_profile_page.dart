@@ -16,6 +16,7 @@ import 'package:cherry_mvp/features/products/product_card.dart';
 import 'package:cherry_mvp/features/products/product_viewmodel.dart';
 import 'package:cherry_mvp/features/products/widgets/charity_details_dialog.dart';
 import 'package:cherry_mvp/features/products/widgets/product_safety_actions.dart';
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
@@ -410,6 +411,11 @@ class _CharityProfilePageState extends State<CharityProfilePage> {
     BuildContext context,
     CharitySafetyMenuAction action,
   ) async {
+    if (FirebaseAuth.instance.currentUser == null) {
+      await Navigator.of(context).pushNamed(AppRoutes.login);
+      return;
+    }
+
     final charityId = CharityProfileArgs.safeIdentifier(
       _viewModel.charity?.id ?? widget.args.charityId,
     );
