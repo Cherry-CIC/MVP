@@ -10,7 +10,9 @@ import 'package:provider/provider.dart';
 enum AuthMode { login, signup }
 
 class WelcomePage extends StatefulWidget {
-  const WelcomePage({super.key});
+  const WelcomePage({super.key, this.onContinueAsGuest});
+
+  final VoidCallback? onContinueAsGuest;
 
   @override
   State<WelcomePage> createState() => _WelcomePageState();
@@ -63,10 +65,7 @@ class _WelcomePageState extends State<WelcomePage> {
       body: Stack(
         children: [
           Positioned.fill(
-            child: Image.asset(
-              AppImages.welcomeBg,
-              fit: BoxFit.cover,
-            ),
+            child: Image.asset(AppImages.welcomeBg, fit: BoxFit.cover),
           ),
 
           Center(
@@ -78,10 +77,7 @@ class _WelcomePageState extends State<WelcomePage> {
                     duration: const Duration(milliseconds: 450),
                     curve: Curves.easeInOut,
                     opacity: _logoVisible ? 1.0 : 0.0,
-                    child: Image.asset(
-                      AppImages.cherryLogo,
-                      width: 350,
-                    ),
+                    child: Image.asset(AppImages.cherryLogo, width: 350),
                   ),
                   const SizedBox(height: 8),
                   Text(
@@ -91,13 +87,18 @@ class _WelcomePageState extends State<WelcomePage> {
                     ),
                   ),
                   Text(
-                    AppStrings.formatAppVersion(appInfo?.version ?? '', appInfo?.buildNumber ?? ''),
+                    AppStrings.formatAppVersion(
+                      appInfo?.version ?? '',
+                      appInfo?.buildNumber ?? '',
+                    ),
                     style: Theme.of(context).textTheme.bodySmall?.copyWith(
                       color: Theme.of(context).colorScheme.onSurfaceVariant,
                     ),
                   ),
                   SizedBox(
-                    height: showBottomCard ? MediaQuery.of(context).size.height * 0.1 : 0,
+                    height: showBottomCard
+                        ? MediaQuery.of(context).size.height * 0.1
+                        : 0,
                   ),
                 ],
               ),
@@ -115,9 +116,7 @@ class _WelcomePageState extends State<WelcomePage> {
                   color: Colors.black.withOpacity(0.3), // dim color
                   child: BackdropFilter(
                     filter: ImageFilter.blur(sigmaX: 5, sigmaY: 5),
-                    child: Container(
-                      color: Colors.transparent,
-                    ),
+                    child: Container(color: Colors.transparent),
                   ),
                 ),
               ),
@@ -159,13 +158,14 @@ class _WelcomePageState extends State<WelcomePage> {
                         ),
                       ),
                       const SizedBox(width: 5),
-                      Image.asset(
-                        AppImages.icButton,
-                        width: 30,
-                        height: 30,
-                      ),
+                      Image.asset(AppImages.icButton, width: 30, height: 30),
                     ],
                   ),
+                ),
+                const SizedBox(height: 12),
+                TextButton(
+                  onPressed: showBottomCard ? null : widget.onContinueAsGuest,
+                  child: const Text('Continue as guest'),
                 ),
               ],
             ),
