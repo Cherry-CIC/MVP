@@ -236,6 +236,7 @@ class _HomePageState extends State<HomePage> {
 
   @override
   Widget build(BuildContext context) {
+    final isGuest = context.read<FirebaseAuth>().currentUser == null;
     return PopScope(
       canPop: !_showOrders && !_showSales,
       onPopInvokedWithResult: (didPop, _) {
@@ -257,7 +258,10 @@ class _HomePageState extends State<HomePage> {
               NotificationsPage(
                 onNotificationTap: _handleInboxNotificationTap,
               ),
-            Stack(
+            if (isGuest)
+              const _GuestProtectedTabPage()
+            else
+              Stack(
               fit: StackFit.expand,
               children: [
                 Offstage(
@@ -291,6 +295,17 @@ class _HomePageState extends State<HomePage> {
           unselectedColor: Theme.of(context).colorScheme.secondary,
         ),
       ),
+    );
+  }
+}
+
+class _GuestProtectedTabPage extends StatelessWidget {
+  const _GuestProtectedTabPage();
+
+  @override
+  Widget build(BuildContext context) {
+    return const Scaffold(
+      body: SizedBox.shrink(),
     );
   }
 }
