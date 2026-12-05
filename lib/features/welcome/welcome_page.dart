@@ -165,7 +165,7 @@ class _WelcomePageState extends State<WelcomePage> {
                 const SizedBox(height: 12),
                 TextButton(
                   onPressed: showBottomCard ? null : widget.onContinueAsGuest,
-                  child: const Text('Continue as guest'),
+                  child: const Text(AppStrings.browseAsGuest),
                 ),
               ],
             ),
