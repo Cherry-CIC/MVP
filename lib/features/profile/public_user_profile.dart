@@ -292,6 +292,11 @@ class _PublicUserProfileState extends State<PublicUserProfile> {
     BuildContext context,
     _PublicProfileSafetyAction action,
   ) async {
+    if (FirebaseAuth.instance.currentUser == null) {
+      await Navigator.of(context).pushNamed(AppRoutes.login);
+      return;
+    }
+
     switch (action) {
       case _PublicProfileSafetyAction.reportUser:
         await _submitReport(context);

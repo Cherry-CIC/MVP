@@ -8,6 +8,7 @@ import 'package:cherry_mvp/features/products/request_listing_deletion.dart';
 import 'package:cherry_mvp/features/products/widgets/listing_actions_menu.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:cherry_mvp/core/config/feature_flags.dart';
 import 'package:cherry_mvp/core/config/app_images.dart';
 import 'package:cherry_mvp/core/config/app_strings.dart';
@@ -74,7 +75,9 @@ class _ProductPageState extends State<ProductPage> {
       _initialSelectedProduct = context.read<ProductViewModel>().product;
     }
     final blockedUsers = context.read<BlockedUsers?>();
-    if (blockedUsers != null && !blockedUsers.isHydrated) {
+    if (FirebaseAuth.instance.currentUser != null &&
+        blockedUsers != null &&
+        !blockedUsers.isHydrated) {
       unawaited(blockedUsers.ensureHydrated());
     }
     _loadProduct();
@@ -273,6 +276,7 @@ class _ProductPageState extends State<ProductPage> {
         (FeatureFlags.showDonorDiscounts || (canBuy && FeatureFlags.showOtherCharityRequests));
     final sellerLoad = _sellerFuture(context, sellerId);
     final canUseSafetyActions = !isOwnListing && sellerId != null && sellerId.isNotEmpty;
+    final isGuest = context.read<FirebaseAuth>().currentUser == null;
 
     return Scaffold(
       bottomNavigationBar: !canBuy
@@ -282,6 +286,10 @@ class _ProductPageState extends State<ProductPage> {
               text: AppStrings.productPageBuyNow,
               textStyle: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
               onPressed: () {
+                if (isGuest) {
+                  _openLogin(context);
+                  return;
+                }
                 checkoutViewModel.clearBasket();
                 if (!checkoutViewModel.addItem(displayedProduct)) {
                   return;
@@ -296,6 +304,7 @@ class _ProductPageState extends State<ProductPage> {
           ProductHeaderCarousel(
             displayedProduct,
             canLike: !isOwnListing,
+            onLike: isGuest ? () => _openLogin(context) : null,
             ownerActions: canEdit || canDelete
                 ? ListingActionsMenu(
                     listingName: displayedProduct.name,
@@ -340,6 +349,7 @@ class _ProductPageState extends State<ProductPage> {
                         : () => context.read<NavigationProvider>().openPublicUserProfile(sellerId),
                     profileImage: profileImageUrl == null ? null : NetworkImage(profileImageUrl),
                     showAskSeller: canBuy,
+                    onAskSeller: isGuest ? () => _openLogin(context) : null,
                     user: UserInformation(
                       username: sellerUsername,
                       location: '',
@@ -448,6 +458,10 @@ class _ProductPageState extends State<ProductPage> {
     return _sellerLoad!;
   }
 
+  void _openLogin(BuildContext context) {
+    Navigator.of(context).pushNamed(AppRoutes.login);
+  }
+
   void _refreshProduct(String productId) {
     if (!mounted) return;
     setState(() {
@@ -508,6 +522,10 @@ class _ProductPageState extends State<ProductPage> {
     Product product,
     String sellerId,
   ) async {
+    if (FirebaseAuth.instance.currentUser == null) {
+      _openLogin(context);
+      return;
+    }
     switch (action) {
       case ProductSafetyMenuAction.reportProduct:
         await _submitReport(
