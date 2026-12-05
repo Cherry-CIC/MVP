@@ -35,7 +35,11 @@ final class HomeRepository implements IHomeRepository {
   HomeRepository(
     this._apiService, {
     String? Function()? currentUserIdProvider,
-  }) : _currentUserIdProvider = currentUserIdProvider ?? (() => null);
+    bool guestBrowsingEnabled = false,
+  })  : _currentUserIdProvider = currentUserIdProvider ?? (() => null),
+        _guestBrowsingEnabled = guestBrowsingEnabled;
+
+  final bool _guestBrowsingEnabled;
 
   @override
   Future<Result<ProductPage>> fetchProducts({
@@ -47,12 +51,16 @@ final class HomeRepository implements IHomeRepository {
     try {
       SafeLog.event(AppLogEvent.homeProductsLoadStarted);
       final result = await _apiService.get(
-        ApiEndpoints.productsWithDetails,
+        _guestBrowsingEnabled && _currentUserIdProvider() == null
+            ? ApiEndpoints.publicProductsWithDetails
+            : ApiEndpoints.productsWithDetails,
         queryParameters: {
           'limit': limit,
           if (cursor != null && cursor.isNotEmpty) 'cursor': cursor,
-          if (search != null && search.trim().isNotEmpty) 'search': search.trim(),
-          if (categoryId != null && categoryId.trim().isNotEmpty) 'categoryId': categoryId.trim(),
+          if (search != null && search.trim().isNotEmpty)
+            'search': search.trim(),
+          if (categoryId != null && categoryId.trim().isNotEmpty)
+            'categoryId': categoryId.trim(),
         },
       );
 
@@ -64,7 +72,9 @@ final class HomeRepository implements IHomeRepository {
             AppLogEvent.homeProductsResponseInvalid,
             level: SafeLogLevel.warning,
           );
-          return Result.failure('Products API returned an unsuccessful response');
+          return Result.failure(
+            'Products API returned an unsuccessful response',
+          );
         }
 
         final jsonList = _extractProductList(data);
@@ -90,10 +100,7 @@ final class HomeRepository implements IHomeRepository {
           }
         }
 
-        SafeLog.count(
-          AppLogEvent.homeProductsLoadSucceeded,
-          products.length,
-        );
+        SafeLog.count(AppLogEvent.homeProductsLoadSucceeded, products.length);
         final meta = _extractMeta(data);
         return Result.success(
           ProductPage(
@@ -161,7 +168,9 @@ final class HomeRepository implements IHomeRepository {
 
     return _ProductMeta(
       limit: _parseInt(meta['limit']),
-      nextCursor: meta['nextCursor'] is String ? meta['nextCursor'] as String : null,
+      nextCursor: meta['nextCursor'] is String
+          ? meta['nextCursor'] as String
+          : null,
       hasMore: meta['hasMore'] == true,
     );
   }
@@ -183,9 +192,8 @@ final class HomeRepository implements IHomeRepository {
 final class HomeRepositoryMock implements IHomeRepository {
   final String? Function() _currentUserIdProvider;
 
-  HomeRepositoryMock({
-    String? Function()? currentUserIdProvider,
-  }) : _currentUserIdProvider = currentUserIdProvider ?? (() => null);
+  HomeRepositoryMock({String? Function()? currentUserIdProvider})
+    : _currentUserIdProvider = currentUserIdProvider ?? (() => null);
 
   @override
   Future<Result<ProductPage>> fetchProducts({
@@ -217,7 +225,9 @@ List<Product> excludeCurrentSellerProducts(
     return products.toList();
   }
 
-  return products.where((product) => product.userId?.trim() != normalizedUserId).toList();
+  return products
+      .where((product) => product.userId?.trim() != normalizedUserId)
+      .toList();
 }
 
 final class _ProductMeta {
@@ -225,9 +235,5 @@ final class _ProductMeta {
   final String? nextCursor;
   final bool hasMore;
 
-  const _ProductMeta({
-    this.limit,
-    this.nextCursor,
-    this.hasMore = false,
-  });
+  const _ProductMeta({this.limit, this.nextCursor, this.hasMore = false});
 }

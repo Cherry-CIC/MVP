@@ -6,6 +6,7 @@ import 'package:cherry_mvp/features/home/home_viewmodel.dart';
 import 'package:cherry_mvp/features/search/widgets/search.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:cherry_mvp/core/config/feature_flags.dart';
 import 'package:cherry_mvp/core/router/nav_provider.dart';
 import 'package:cherry_mvp/features/donation/donation_page.dart';
@@ -41,7 +42,8 @@ class _HomePageState extends State<HomePage> {
   bool _showOrders = false;
   bool _showSales = false;
   final PageController _pageController = PageController();
-  final GlobalKey<HomeScreenState> _homeScreenKey = GlobalKey<HomeScreenState>();
+  final GlobalKey<HomeScreenState> _homeScreenKey =
+      GlobalKey<HomeScreenState>();
   NavigationProvider? _navigationProvider;
   PushNotificationService? _pushNotificationService;
   StreamSubscription<RemoteMessage>? _notificationTapSubscription;
@@ -142,6 +144,15 @@ class _HomePageState extends State<HomePage> {
   }
 
   void _onItemTapped(int index) async {
+    final isGuest = context.read<FirebaseAuth>().currentUser == null;
+    final protectedTab =
+        index == CherryNavIndices.give ||
+        index == CherryNavIndices.profile ||
+        (FeatureFlags.showInbox && index == CherryNavIndices.inbox);
+    if (isGuest && protectedTab) {
+      if (mounted) await Navigator.of(context).pushNamed('/login');
+      return;
+    }
     if (index == CherryNavIndices.home) {
       _showProfileRoot();
       _pageController.jumpToPage(_homePageIndex);
@@ -270,7 +281,9 @@ class _HomePageState extends State<HomePage> {
             ),
           ],
         ),
-        floatingActionButton: _selectedIndex == CherryNavIndices.home ? widget.deliveryTimer : null,
+        floatingActionButton: _selectedIndex == CherryNavIndices.home
+            ? widget.deliveryTimer
+            : null,
         bottomNavigationBar: CherryBottomNavBar(
           selectedIndex: _selectedIndex,
           onItemSelected: _onItemTapped,
