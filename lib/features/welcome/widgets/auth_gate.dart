@@ -35,7 +35,9 @@ class _AuthGateState extends State<AuthGate> {
     final preferences = await SharedPreferences.getInstance();
     await preferences.setBool(AuthGate.welcomeSeenPreferenceKey, true);
     if (!mounted) return;
-    setState(() => _welcomeSeenFuture = Future.value(true));
+    setState(() {
+      _welcomeSeenFuture = Future.value(true);
+    });
   }
 
   Future<void> _markWelcomeSeen() async {
