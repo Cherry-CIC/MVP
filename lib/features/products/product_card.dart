@@ -12,6 +12,7 @@ import 'package:cherry_mvp/core/utils/security_fee.dart';
 import 'package:cherry_mvp/features/charity_page/charity_profile_args.dart';
 import 'package:cherry_mvp/features/products/product_viewmodel.dart';
 import 'package:cherry_mvp/features/products/widgets/sold_listing_banner.dart';
+import 'package:firebase_auth/firebase_auth.dart';
 
 class ProductCard extends StatelessWidget {
   final Product product;
@@ -65,6 +66,7 @@ class ProductCard extends StatelessWidget {
         final bool isLiked = viewModel.isProductLiked(product.id);
         final int displayLikes = viewModel.getLikesCount(product);
         final Color donationColor = AppColors.donationPrice(context);
+        final bool isGuest = FirebaseAuth.instance.currentUser == null;
 
         return Material(
           type: MaterialType.transparency,
@@ -115,7 +117,10 @@ class ProductCard extends StatelessWidget {
                             button: true,
                             label: isLiked ? AppStrings.unlikeProduct : AppStrings.likeProduct,
                             child: GestureDetector(
-                              onTap: onLikePressed ?? () => viewModel.toggleLike(product),
+                              onTap: onLikePressed ??
+                                  (isGuest
+                                      ? () => Navigator.of(context).pushNamed(AppRoutes.login)
+                                      : () => viewModel.toggleLike(product)),
                               child: Material(
                                 borderRadius: BorderRadius.circular(4),
                                 elevation: 2,
