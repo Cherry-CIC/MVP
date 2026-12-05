@@ -144,28 +144,41 @@ class _WelcomePageState extends State<WelcomePage> {
                 const SizedBox(height: 20),
 
                 // Register Button
-                GestureDetector(
-                  onTap: () {
-                    toggleCard(AuthMode.signup);
-                  },
-                  child: Row(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      Text(
-                        AppStrings.createAccount,
-                        style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                          color: AppColors.primaryAction,
+                SizedBox(
+                  height: 48,
+                  width: double.infinity,
+                  child: GestureDetector(
+                    onTap: () {
+                      toggleCard(AuthMode.signup);
+                    },
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Text(
+                          AppStrings.createAccount,
+                          style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                            color: AppColors.primaryAction,
+                          ),
                         ),
-                      ),
-                      const SizedBox(width: 5),
-                      Image.asset(AppImages.icButton, width: 30, height: 30),
-                    ],
+                        const SizedBox(width: 5),
+                        Image.asset(AppImages.icButton, width: 30, height: 30),
+                      ],
+                    ),
                   ),
                 ),
-                const SizedBox(height: 12),
-                TextButton(
-                  onPressed: showBottomCard ? null : widget.onContinueAsGuest,
-                  child: const Text(AppStrings.browseAsGuest),
+                const SizedBox(height: 4),
+                SizedBox(
+                  height: 48,
+                  width: double.infinity,
+                  child: TextButton(
+                    onPressed: showBottomCard ? null : widget.onContinueAsGuest,
+                    style: TextButton.styleFrom(
+                      minimumSize: Size.zero,
+                      padding: EdgeInsets.zero,
+                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                    ),
+                    child: const Text(AppStrings.browseAsGuest),
+                  ),
                 ),
               ],
             ),
