@@ -4,6 +4,7 @@ import 'package:flutter_native_splash/flutter_native_splash.dart';
 import 'package:provider/provider.dart';
 import 'package:cherry_mvp/features/welcome/welcome_page.dart';
 import 'package:cherry_mvp/features/welcome/widgets/post_auth_username_gate.dart';
+import 'package:cherry_mvp/features/home/home_page.dart';
 
 class AuthGate extends StatelessWidget {
   const AuthGate({super.key});
@@ -33,8 +34,9 @@ class AuthGate extends StatelessWidget {
           // }
         }
 
-        // If user is not logged in then go to the WelcomePage
-        return const WelcomePage();
+        // Guests can browse public home content; protected actions still route
+        // to login from the home navigation and product actions.
+        return const HomePage();
       },
     );
   }

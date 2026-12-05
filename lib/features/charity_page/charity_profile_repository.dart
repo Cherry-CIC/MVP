@@ -7,6 +7,7 @@ import 'package:cherry_mvp/core/utils/result.dart';
 import 'package:cherry_mvp/features/charity_page/charity_model.dart';
 import 'package:cherry_mvp/features/charity_page/charity_profile_args.dart';
 import 'package:cherry_mvp/features/discover/discover_repository.dart';
+import 'package:firebase_auth/firebase_auth.dart';
 
 /// Page of listings belonging to a specific charity.
 class CharityProfilePageData {
@@ -39,9 +40,16 @@ abstract class ICharityProfileRepository {
 
 /// Loads charity profile details and listings via `/api/charities/:id` and `/api/products/with-details`.
 class CharityProfileRepository implements ICharityProfileRepository {
-  CharityProfileRepository(this._apiService);
+  CharityProfileRepository(
+    this._apiService, {
+    FirebaseAuth? firebaseAuth,
+    bool guestBrowsingEnabled = false,
+  })  : _firebaseAuth = firebaseAuth ?? FirebaseAuth.instance,
+        _guestBrowsingEnabled = guestBrowsingEnabled;
 
   final ApiService _apiService;
+  final FirebaseAuth _firebaseAuth;
+  final bool _guestBrowsingEnabled;
 
   @override
   Future<Result<Charity>> fetchCharity({
@@ -158,7 +166,9 @@ class CharityProfileRepository implements ICharityProfileRepository {
 
     try {
       final response = await _apiService.get<dynamic>(
-        ApiEndpoints.productsWithDetails,
+        _guestBrowsingEnabled && _firebaseAuth.currentUser == null
+            ? ApiEndpoints.publicProductsWithDetails
+            : ApiEndpoints.productsWithDetails,
         queryParameters: {
           'charityId': safeId,
           'limit': limit,
@@ -196,7 +206,8 @@ class CharityProfileRepository implements ICharityProfileRepository {
 
     final meta = _extractMeta(response);
     final rawLimit = meta?['limit'];
-    if (rawLimit != null && (rawLimit is! int || rawLimit < 1 || rawLimit > 50)) {
+    if (rawLimit != null &&
+        (rawLimit is! int || rawLimit < 1 || rawLimit > 50)) {
       return Result.failure(AppStrings.charityProfileLoadError);
     }
     final rawHasMore = meta?['hasMore'];
@@ -236,10 +247,7 @@ class CharityProfileRepository implements ICharityProfileRepository {
     );
   }
 
-  static String resolveDescription(
-    Charity? charity, {
-    String? fallbackName,
-  }) {
+  static String resolveDescription(Charity? charity, {String? fallbackName}) {
     final supplied = charity?.description?.trim();
     if (supplied != null && supplied.isNotEmpty) {
       return supplied;
@@ -330,7 +338,9 @@ class CharityProfileRepository implements ICharityProfileRepository {
     final quality = _text(value['quality']);
     final size = _text(value['size']);
     final postageSizeId = _identifier(
-      value['postageSize'] ?? value['postageSizeId'] ?? value['postage_size_id'],
+      value['postageSize'] ??
+          value['postageSizeId'] ??
+          value['postage_size_id'],
     );
     final price = _nonNegativeNumber(value['price']);
     final donation = _nonNegativeNumber(value['donation']);
@@ -403,7 +413,8 @@ class CharityProfileRepository implements ICharityProfileRepository {
     final id = _identifier(value['id'] ?? value['_id']);
     final name = _text(value['name']);
     if (id == null || name == null) return null;
-    final imageUrl = _imageLocation(value['imageUrl'] ?? value['image_url']) ?? '';
+    final imageUrl =
+        _imageLocation(value['imageUrl'] ?? value['image_url']) ?? '';
     return Charity(
       id: id,
       name: name,
