@@ -16,13 +16,20 @@ class OrderSummary {
   final String deliveryLabel;
   final DateTime? deliveredAt;
   final String condition;
+  final String paymentState;
+  final String trackingNumber;
+  final String trackingUrl;
+  final String carrier;
+  final String deliveryAddressSummary;
+  final DateTime? createdAt;
+  final String shipmentStatus;
+  final bool shippingLabelAvailable;
+  final String recipientName;
 
   DateTime? get confirmationDeadline => deliveredAt?.add(const Duration(hours: 48));
 
   bool canShowDeliveryReminder(DateTime now) =>
-      deliveredAt != null &&
-      deliveryState == 'awaiting_confirmation' &&
-      confirmationDeadline?.isAfter(now) == true;
+      deliveredAt != null && deliveryState == 'awaiting_confirmation' && confirmationDeadline?.isAfter(now) == true;
 
   const OrderSummary({
     required this.id,
@@ -39,6 +46,15 @@ class OrderSummary {
     required this.deliveryLabel,
     this.deliveredAt,
     this.condition = '',
+    this.paymentState = '',
+    this.trackingNumber = '',
+    this.trackingUrl = '',
+    this.carrier = '',
+    this.deliveryAddressSummary = '',
+    this.createdAt,
+    this.shipmentStatus = '',
+    this.shippingLabelAvailable = false,
+    this.recipientName = '',
   });
 
   static OrderSummary? tryFromOrderJson(dynamic value) {
@@ -55,9 +71,8 @@ class OrderSummary {
     final productId = _readString(json['productId']);
     final productName = _readString(json['productName']);
     final imageUrl = _readString(json['imageUrl']);
-    final shipment = json['shipment'] is Map
-        ? Map<String, dynamic>.from(json['shipment'] as Map)
-        : null;
+    final shipment = json['shipment'] is Map ? Map<String, dynamic>.from(json['shipment'] as Map) : null;
+    final shipping = json['shipping'] is Map ? Map<String, dynamic>.from(json['shipping'] as Map) : null;
     final deliveredAt = DateTime.tryParse(_readString(shipment?['deliveredAt']));
 
     return OrderSummary(
@@ -77,6 +92,15 @@ class OrderSummary {
       ]),
       deliveryLabel: _readString(json['deliveryLabel']),
       deliveredAt: deliveredAt,
+      paymentState: _readString(json['paymentState']),
+      trackingNumber: _readFirstString([json['trackingNumber'], shipment?['trackingNumber']]),
+      trackingUrl: _readFirstString([json['trackingUrl'], shipment?['trackingUrl']]),
+      carrier: _readFirstString([json['carrier'], shipment?['carrier']]),
+      deliveryAddressSummary: _readString(json['deliveryAddressSummary']),
+      createdAt: DateTime.tryParse(_readString(json['createdAt'])),
+      shipmentStatus: _readString(shipment?['status']),
+      shippingLabelAvailable: json['shippingLabelAvailable'] == true || shipment?['shippingLabelAvailable'] == true,
+      recipientName: _readString(shipping?['name']),
     );
   }
 
@@ -94,6 +118,15 @@ class OrderSummary {
     String? condition,
     String? deliveryState,
     String? deliveryLabel,
+    String? paymentState,
+    String? trackingNumber,
+    String? trackingUrl,
+    String? carrier,
+    String? deliveryAddressSummary,
+    DateTime? createdAt,
+    String? shipmentStatus,
+    bool? shippingLabelAvailable,
+    String? recipientName,
   }) {
     return OrderSummary(
       id: id,
@@ -108,6 +141,15 @@ class OrderSummary {
       currency: currency,
       deliveredAt: deliveredAt,
       condition: condition ?? this.condition,
+      paymentState: paymentState ?? this.paymentState,
+      trackingNumber: trackingNumber ?? this.trackingNumber,
+      trackingUrl: trackingUrl ?? this.trackingUrl,
+      carrier: carrier ?? this.carrier,
+      deliveryAddressSummary: deliveryAddressSummary ?? this.deliveryAddressSummary,
+      createdAt: createdAt ?? this.createdAt,
+      shipmentStatus: shipmentStatus ?? this.shipmentStatus,
+      shippingLabelAvailable: shippingLabelAvailable ?? this.shippingLabelAvailable,
+      recipientName: recipientName ?? this.recipientName,
       deliveryState: deliveryState ?? this.deliveryState,
       deliveryLabel: deliveryLabel ?? this.deliveryLabel,
     );

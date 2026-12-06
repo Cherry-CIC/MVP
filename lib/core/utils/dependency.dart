@@ -31,6 +31,10 @@ import 'package:cherry_mvp/features/forgot_password/forgot_password_repository.d
 import 'package:cherry_mvp/features/forgot_password/forgot_password_viewmodel.dart';
 import 'package:cherry_mvp/features/orders/orders_repository.dart';
 import 'package:cherry_mvp/features/orders/orders_view_model.dart';
+import 'package:cherry_mvp/features/sales/sales_repository.dart';
+import 'package:cherry_mvp/features/sales/sales_view_model.dart';
+import 'package:cherry_mvp/features/notifications/notifications_repository.dart';
+import 'package:cherry_mvp/features/notifications/notifications_view_model.dart';
 import 'package:cherry_mvp/features/products/blocked_users.dart';
 import 'package:cherry_mvp/features/products/product_repository.dart';
 import 'package:cherry_mvp/features/products/deleted_listings.dart';
@@ -66,6 +70,13 @@ List<SingleChildWidget> buildProviders(SharedPreferences prefs) {
       create: (context) => DioApiService(
         firebaseAuth: Provider.of<FirebaseAuth>(context, listen: false),
       ),
+    ),
+    Provider<PushNotificationService>(
+      create: (context) => PushNotificationService(
+        apiService: context.read<ApiService>(),
+        firebaseAuth: context.read<FirebaseAuth>(),
+      ),
+      dispose: (_, service) => service.dispose(),
     ),
     Provider<SafetyRepository>(
       create: (context) => SafetyRepository(
@@ -188,6 +199,9 @@ List<SingleChildWidget> buildProviders(SharedPreferences prefs) {
     ),
     Provider<IOrdersRepository>(
       create: (context) => OrdersRepository(Provider.of<ApiService>(context, listen: false)),
+    ),
+    Provider<ISalesRepository>(
+      create: (context) => SalesRepository(Provider.of<ApiService>(context, listen: false)),
     ),
     Provider<IProfileListingsRepository>(
       create: (context) => ProfileListingsRepository(
@@ -344,6 +358,19 @@ List<SingleChildWidget> buildProviders(SharedPreferences prefs) {
         repository: Provider.of<IOrdersRepository>(context, listen: false),
       ),
     ),
+    ChangeNotifierProvider<SalesViewModel>(
+      create: (context) => SalesViewModel(
+        repository: Provider.of<ISalesRepository>(context, listen: false),
+      ),
+    ),
+    Provider<INotificationsRepository>(
+      create: (context) => NotificationsRepository(context.read<ApiService>()),
+    ),
+    ChangeNotifierProvider<NotificationsViewModel>(
+      create: (context) => NotificationsViewModel(
+        repository: context.read<INotificationsRepository>(),
+      ),
+    ),
     ChangeNotifierProvider<ProfileListingsViewModel>(
       create: (context) => ProfileListingsViewModel(
         deletedListings: context.read<DeletedListings>(),
@@ -362,6 +389,7 @@ List<SingleChildWidget> buildProviders(SharedPreferences prefs) {
         final products = context.read<ProductViewModel>();
         final home = context.read<HomeViewModel>();
         final blockedUsers = context.read<BlockedUsers>();
+        final notifications = context.read<NotificationsViewModel>();
         return DeleteListingViewModel(
           repository: context.read<ProductRepository>(),
           deletedListings: context.read<DeletedListings>(),
@@ -375,6 +403,7 @@ List<SingleChildWidget> buildProviders(SharedPreferences prefs) {
             products.clearUserState();
             blockedUsers.clear();
             home.clearForAccountChange();
+            notifications.clearForAccountChange();
             if (auth.currentUser != null) {
               unawaited(blockedUsers.ensureHydrated());
               unawaited(profile.loadInitialListings());
@@ -396,10 +425,12 @@ List<SingleChildWidget> buildProviders(SharedPreferences prefs) {
         firebaseAuth: Provider.of<FirebaseAuth>(context, listen: false),
         firestore: Provider.of<FirebaseFirestore>(context, listen: false),
         apiService: Provider.of<ApiService>(context, listen: false),
+        pushNotificationService: Provider.of<PushNotificationService>(context, listen: false),
         clearUserState: () {
           Provider.of<ProductViewModel>(context, listen: false).clearUserState();
           Provider.of<BlockedUsers>(context, listen: false).clear();
           Provider.of<HomeViewModel>(context, listen: false).clearForAccountChange();
+          Provider.of<NotificationsViewModel>(context, listen: false).clearForAccountChange();
         },
       ),
     ),

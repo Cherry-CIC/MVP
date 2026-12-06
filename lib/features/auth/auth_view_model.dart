@@ -16,6 +16,7 @@ class AuthViewModel extends ChangeNotifier {
   final FirebaseAuth firebaseAuth;
   final FirebaseFirestore firestore;
   final ApiService apiService;
+  final PushNotificationService? pushNotificationService;
   final VoidCallback _clearUserState;
 
   AuthViewModel({
@@ -24,6 +25,7 @@ class AuthViewModel extends ChangeNotifier {
     required this.firebaseAuth,
     required this.firestore,
     required this.apiService,
+    this.pushNotificationService,
     VoidCallback? clearUserState,
   }) : _clearUserState = clearUserState ?? _noop;
 
@@ -157,6 +159,7 @@ class AuthViewModel extends ChangeNotifier {
   }
 
   Future<Result<void>> _signOutAndClearPrefs() async {
+    await pushNotificationService?.unregisterCurrentToken();
     final result = await loginRepository.logout();
     if (!result.isSuccess) {
       if (firebaseAuth.currentUser == null) {

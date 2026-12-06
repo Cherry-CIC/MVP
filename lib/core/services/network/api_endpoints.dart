@@ -10,6 +10,13 @@ class ApiEndpoints {
   // Auth sync
   static const String authSync = '$_apiPrefix/auth/sync';
 
+  // Push notifications
+  static const String notifications = '$_apiPrefix/notifications';
+  static const String notificationDevices = '$notifications/devices';
+  static const String notificationUnreadCount = '$notifications/unread-count';
+  static const String notificationReadAll = '$notifications/read-all';
+  static String notificationRead(String notificationId) => '$notifications/${Uri.encodeComponent(notificationId)}/read';
+
   // Versioned endpoints (if we need API versioning)
   static const String apiVersion = 'v1';
   static String versioned(String endpoint) => '/$apiVersion$endpoint';
@@ -28,6 +35,15 @@ class ApiEndpoints {
   static const String paymentIntent = '$_apiPrefix/payment/create-payment-intent';
   static const String createOrder = '$_apiPrefix/order/create';
   static const String myOrders = '$_apiPrefix/order/my-orders';
+  static const String mySales = '$_apiPrefix/order/my-sales';
+  static String saleById(String saleId) {
+    return '$mySales/${Uri.encodeComponent(saleId)}';
+  }
+
+  static String saleShippingLabel(String saleId) {
+    return '${saleById(saleId)}/shipping-label';
+  }
+
   static String confirmOrderReceived(String orderId) {
     return '$_apiPrefix/order/${Uri.encodeComponent(orderId)}/confirm-received';
   }

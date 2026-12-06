@@ -2,7 +2,7 @@ class FeatureFlags {
   const FeatureFlags._();
 
   // Hide incomplete inbox and messaging UI for the MVP without removing the code.
-  static const bool showInbox = false;
+  static const bool showInbox = true;
 
   // Show the single homepage search entry point approved for the MVP.
   static const bool showSearch = true;

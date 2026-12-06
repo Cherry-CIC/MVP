@@ -15,7 +15,10 @@ abstract class ApiService {
   });
   Future<Result<T>> post<T>(String endpoint, {dynamic data});
   Future<Result<T>> put<T>(String endpoint, {dynamic data});
-  Future<Result<T>> delete<T>(String endpoint);
+  Future<Result<T>> delete<T>(String endpoint, {dynamic data});
+
+  Future<Result<List<int>>> getBytes(String endpoint) =>
+      throw UnimplementedError('Binary downloads are not supported by this client');
 }
 
 class DioApiService implements ApiService {
@@ -133,6 +136,25 @@ class DioApiService implements ApiService {
   }
 
   @override
+  Future<Result<List<int>>> getBytes(String endpoint) async {
+    try {
+      final response = await _dio.get<List<int>>(
+        endpoint,
+        options: _safeOptions('GET', endpoint, responseType: ResponseType.bytes),
+      );
+      return Result.success(response.data ?? const [], statusCode: response.statusCode);
+    } on DioException catch (e) {
+      return Result.failure(
+        _handleDioError(e),
+        statusCode: e.response?.statusCode,
+        errorCode: _responseErrorCode(e.response?.data),
+      );
+    } catch (_) {
+      return Result.failure(ErrorStrings.friendlyError);
+    }
+  }
+
+  @override
   Future<Result<T>> post<T>(String endpoint, {dynamic data}) async {
     try {
       final response = await _dio.post(
@@ -173,10 +195,11 @@ class DioApiService implements ApiService {
   }
 
   @override
-  Future<Result<T>> delete<T>(String endpoint) async {
+  Future<Result<T>> delete<T>(String endpoint, {dynamic data}) async {
     try {
       final response = await _dio.delete(
         endpoint,
+        data: data,
         options: _safeOptions('DELETE', endpoint),
       );
       return Result.success(response.data as T, statusCode: response.statusCode);
@@ -307,8 +330,9 @@ class DioApiService implements ApiService {
     return method.toUpperCase() == 'GET';
   }
 
-  Options _safeOptions(String method, String endpoint) {
+  Options _safeOptions(String method, String endpoint, {ResponseType? responseType}) {
     return Options(
+      responseType: responseType,
       extra: <String, Object>{
         SafeHttpLogInterceptor.operationExtraKey: classifyHttpOperation(
           method: method,
