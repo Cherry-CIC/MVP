@@ -337,7 +337,6 @@ class AppStrings {
   static const checkoutDeliveryOption = 'Delivery option';
   static const checkoutDeliveryDetails = 'Delivery details';
   static const checkoutShipToPickup = 'Ship to pick-up point';
-  static const checkoutPickupSubtitle = 'From FREE';
   static const checkoutShipToHome = 'Ship to home';
   static const checkoutHomeSubtitle = 'From £2.99';
   static const checkoutChoosePickupPoint = 'Choose a pick-up point';
