@@ -3,7 +3,7 @@ import 'package:flutter/material.dart';
 
 class ShippingListItem<T> extends StatelessWidget {
   final String title;
-  final String subtitle;
+  final String? subtitle;
   final IconData icon;
   final T value;
   final T groupValue;
@@ -12,7 +12,7 @@ class ShippingListItem<T> extends StatelessWidget {
   const ShippingListItem({
     super.key,
     required this.title,
-    required this.subtitle,
+    this.subtitle,
     required this.icon,
     required this.value,
     required this.groupValue,
@@ -26,7 +26,7 @@ class ShippingListItem<T> extends StatelessWidget {
         contentPadding: const EdgeInsets.symmetric(horizontal: 16),
         leading: Icon(icon),
         title: Text(title),
-        subtitle: Text(subtitle),
+        subtitle: subtitle == null ? null : Text(subtitle!),
         trailing: RadioGroup(
           groupValue: groupValue,
           onChanged: onChanged,
