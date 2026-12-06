@@ -39,6 +39,7 @@ class _HomePageState extends State<HomePage> {
   static const int _profilePageIndex = FeatureFlags.showInbox ? 3 : 2;
 
   int _selectedIndex = CherryNavIndices.home;
+  int _lastPublicPageIndex = _homePageIndex;
   bool _showOrders = false;
   bool _showSales = false;
   final PageController _pageController = PageController();
@@ -205,9 +206,21 @@ class _HomePageState extends State<HomePage> {
   }
 
   void _onPageChanged(int index) {
+    final isProtectedPage =
+        index == _profilePageIndex ||
+        (FeatureFlags.showInbox && index == _inboxPageIndex);
+    final isGuest = context.read<FirebaseAuth>().currentUser == null;
+    if (isGuest && isProtectedPage) {
+      _restorePublicPageAndPrompt();
+      return;
+    }
+
     var nextSelectedIndex = CherryNavIndices.home;
     if (index == _discoverPageIndex) {
       nextSelectedIndex = CherryNavIndices.discover;
+      _lastPublicPageIndex = _discoverPageIndex;
+    } else if (index == _homePageIndex) {
+      _lastPublicPageIndex = _homePageIndex;
     } else if (index == _profilePageIndex) {
       nextSelectedIndex = CherryNavIndices.profile;
       context.read<ProfileListingsViewModel>().refreshListings();
@@ -223,6 +236,16 @@ class _HomePageState extends State<HomePage> {
       }
     });
     DeliveryReminderHost.setHomeSelected(context, index == _homePageIndex);
+  }
+
+  Future<void> _restorePublicPageAndPrompt() async {
+    final publicPageIndex = _lastPublicPageIndex;
+    if (_pageController.hasClients && _pageController.page != publicPageIndex) {
+      _pageController.jumpToPage(publicPageIndex);
+    }
+    if (mounted) {
+      await Navigator.of(context).pushNamed('/login');
+    }
   }
 
   @override

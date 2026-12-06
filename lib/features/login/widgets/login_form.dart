@@ -1,5 +1,5 @@
-import 'dart:io';
 import 'package:flutter/material.dart';
+import 'package:flutter/foundation.dart';
 import 'package:fluttertoast/fluttertoast.dart';
 import 'package:provider/provider.dart';
 import 'package:cherry_mvp/features/login/login_viewmodel.dart';
@@ -55,6 +55,37 @@ class LoginFormState extends State<LoginForm> {
     });
   }
 
+  void _handleSocialLoginSuccess(NavigationProvider navigator) {
+    if (!mounted || ModalRoute.of(context)?.isCurrent != true) return;
+    navigator.goBack();
+  }
+
+  Future<void> _signInWithGoogle(
+    LoginViewModel viewModel,
+    NavigationProvider navigator,
+  ) async {
+    await viewModel.signInWithGoogle(
+      onSuccess: () => _handleSocialLoginSuccess(navigator),
+    );
+    if (!mounted || viewModel.status.type != StatusType.failure) return;
+    Fluttertoast.showToast(
+      msg: viewModel.status.message ?? 'Google sign-in failed.',
+    );
+  }
+
+  Future<void> _signInWithApple(
+    LoginViewModel viewModel,
+    NavigationProvider navigator,
+  ) async {
+    await viewModel.signInWithApple(
+      onSuccess: () => _handleSocialLoginSuccess(navigator),
+    );
+    if (!mounted || viewModel.status.type != StatusType.failure) return;
+    Fluttertoast.showToast(
+      msg: viewModel.status.message ?? 'Apple sign-in failed.',
+    );
+  }
+
   @override
   void dispose() {
     _emailFocus.dispose();
@@ -87,21 +118,21 @@ class LoginFormState extends State<LoginForm> {
                   }
                   return Column(
                     children: [
-                      if (Platform.isIOS)
+                      if (!kIsWeb && defaultTargetPlatform == TargetPlatform.iOS)
                         SocialLoginButton(
                           label: AppStrings.continueWithApple,
                           iconAsset: AppImages.authAppleIcon,
-                          onPressed: () => viewModel.signInWithApple(
-                            onSuccess: navigator.goBack,
-                          ),
+                          onPressed: () =>
+                              _signInWithApple(viewModel, navigator),
                         ),
-                      if (Platform.isIOS) const SizedBox(height: 10),
+                      if (!kIsWeb &&
+                          defaultTargetPlatform == TargetPlatform.iOS)
+                        const SizedBox(height: 10),
                       SocialLoginButton(
                         label: AppStrings.continueWithGoogle,
                         iconAsset: AppImages.authGoogleIcon,
-                        onPressed: () => viewModel.signInWithGoogle(
-                          onSuccess: navigator.goBack,
-                        ),
+                        onPressed: () =>
+                            _signInWithGoogle(viewModel, navigator),
                       ),
                       const SizedBox(height: 12),
                       Row(

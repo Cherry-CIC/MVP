@@ -67,7 +67,7 @@ class ProductCard extends StatelessWidget {
         final bool isLiked = viewModel.isProductLiked(product.id);
         final int displayLikes = viewModel.getLikesCount(product);
         final Color donationColor = AppColors.donationPrice(context);
-        final bool isGuest = FirebaseAuth.instance.currentUser == null;
+        final bool isGuest = context.read<FirebaseAuth?>()?.currentUser == null;
 
         return Material(
           type: MaterialType.transparency,

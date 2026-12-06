@@ -389,6 +389,11 @@ class _CharityProfilePageState extends State<CharityProfilePage> {
   }
 
   Future<void> _openCreateListing(BuildContext context) async {
+    if (context.read<FirebaseAuth?>()?.currentUser == null) {
+      await Navigator.of(context).pushNamed(AppRoutes.login);
+      return;
+    }
+
     final charity = _viewModel.charity;
     final navigator = _maybeRead<NavigationProvider>();
     final dynamic posted;
@@ -411,7 +416,7 @@ class _CharityProfilePageState extends State<CharityProfilePage> {
     BuildContext context,
     CharitySafetyMenuAction action,
   ) async {
-    if (FirebaseAuth.instance.currentUser == null) {
+    if (context.read<FirebaseAuth?>()?.currentUser == null) {
       await Navigator.of(context).pushNamed(AppRoutes.login);
       return;
     }

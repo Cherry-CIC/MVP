@@ -33,7 +33,7 @@ class ProductRepository {
     this.blockedUsers,
     FirebaseAuth? firebaseAuth,
     bool guestBrowsingEnabled = false,
-  })  : _firebaseAuth = firebaseAuth ?? FirebaseAuth.instance,
+  })  : _firebaseAuth = firebaseAuth,
         _guestBrowsingEnabled = guestBrowsingEnabled;
 
   static const int _likedProductsPageLimit = 50;
@@ -46,7 +46,7 @@ class ProductRepository {
   final ApiService _apiService;
   final DeletedListings? deletedListings;
   final BlockedUsers? blockedUsers;
-  final FirebaseAuth _firebaseAuth;
+  final FirebaseAuth? _firebaseAuth;
   final bool _guestBrowsingEnabled;
 
   Future<Result<Product>> fetchProduct(String productId) async {
@@ -61,8 +61,8 @@ class ProductRepository {
     const failureMessage = 'We couldn’t load this listing.';
 
     try {
-      final isGuest =
-          _guestBrowsingEnabled && _firebaseAuth.currentUser == null;
+      final isGuest = _guestBrowsingEnabled &&
+          (_firebaseAuth ?? FirebaseAuth.instance).currentUser == null;
       final blockedHydration = isGuest ? null : blockedUsers?.ensureHydrated();
       final result = await _apiService.get<dynamic>(
         isGuest

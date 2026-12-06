@@ -75,7 +75,7 @@ class _ProductPageState extends State<ProductPage> {
       _initialSelectedProduct = context.read<ProductViewModel>().product;
     }
     final blockedUsers = context.read<BlockedUsers?>();
-    if (FirebaseAuth.instance.currentUser != null &&
+    if (context.read<FirebaseAuth?>()?.currentUser != null &&
         blockedUsers != null &&
         !blockedUsers.isHydrated) {
       unawaited(blockedUsers.ensureHydrated());
@@ -276,7 +276,7 @@ class _ProductPageState extends State<ProductPage> {
         (FeatureFlags.showDonorDiscounts || (canBuy && FeatureFlags.showOtherCharityRequests));
     final sellerLoad = _sellerFuture(context, sellerId);
     final canUseSafetyActions = !isOwnListing && sellerId != null && sellerId.isNotEmpty;
-    final isGuest = context.read<FirebaseAuth>().currentUser == null;
+    final isGuest = context.read<FirebaseAuth?>()?.currentUser == null;
 
     return Scaffold(
       bottomNavigationBar: !canBuy
@@ -522,7 +522,7 @@ class _ProductPageState extends State<ProductPage> {
     Product product,
     String sellerId,
   ) async {
-    if (FirebaseAuth.instance.currentUser == null) {
+    if (context.read<FirebaseAuth?>()?.currentUser == null) {
       _openLogin(context);
       return;
     }

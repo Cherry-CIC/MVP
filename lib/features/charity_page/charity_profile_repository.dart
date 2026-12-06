@@ -44,11 +44,11 @@ class CharityProfileRepository implements ICharityProfileRepository {
     this._apiService, {
     FirebaseAuth? firebaseAuth,
     bool guestBrowsingEnabled = false,
-  })  : _firebaseAuth = firebaseAuth ?? FirebaseAuth.instance,
+  })  : _firebaseAuth = firebaseAuth,
         _guestBrowsingEnabled = guestBrowsingEnabled;
 
   final ApiService _apiService;
-  final FirebaseAuth _firebaseAuth;
+  final FirebaseAuth? _firebaseAuth;
   final bool _guestBrowsingEnabled;
 
   @override
@@ -166,7 +166,8 @@ class CharityProfileRepository implements ICharityProfileRepository {
 
     try {
       final response = await _apiService.get<dynamic>(
-        _guestBrowsingEnabled && _firebaseAuth.currentUser == null
+        _guestBrowsingEnabled &&
+                (_firebaseAuth ?? FirebaseAuth.instance).currentUser == null
             ? ApiEndpoints.publicProductsWithDetails
             : ApiEndpoints.productsWithDetails,
         queryParameters: {
