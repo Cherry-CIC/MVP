@@ -41,7 +41,15 @@ class _EditProfilePageState extends State<EditProfilePage> {
       body: SafeArea(
         child: credentials == null
             ? const Center(child: CircularProgressIndicator())
-            : _EditProfileForm(key: ValueKey(credentials.uid), credentials: credentials),
+            : GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                excludeFromSemantics: true,
+                onTap: () => FocusScope.of(context).unfocus(),
+                child: _EditProfileForm(
+                  key: ValueKey(credentials.uid),
+                  credentials: credentials,
+                ),
+              ),
       ),
     );
   }

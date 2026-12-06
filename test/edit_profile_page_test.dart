@@ -72,6 +72,7 @@ class _TestAuthViewModel extends AuthViewModel {
 
 class _StubEditProfileRepository implements IEditProfileRepository {
   ProfilePhoto? savedPhoto;
+  String? savedPhoneNumber;
   @override
   Future<Result<void>> updateProfile({
     required String uid,
@@ -80,6 +81,7 @@ class _StubEditProfileRepository implements IEditProfileRepository {
     String? phoneNumber,
   }) async {
     savedPhoto = photo;
+    savedPhoneNumber = phoneNumber;
     return Result.success(null);
   }
 }
@@ -119,6 +121,8 @@ final _credentials = UserCredentials(
 );
 
 void main() {
+  const phonePlatforms = TargetPlatformVariant({TargetPlatform.iOS, TargetPlatform.android});
+
   group('EditProfilePage', () {
     testWidgets('shows a loading state until the profile has loaded',
         (tester) async {
@@ -173,6 +177,57 @@ void main() {
       await tester.pumpAndSettle();
       expect(repository.savedPhoto?.bytes, bytes);
     });
+
+    testWidgets('tapping outside the phone field dismisses the keyboard and keeps the edit', (tester) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(375, 667);
+      addTearDown(tester.view.reset);
+
+      final repository = _StubEditProfileRepository();
+      final auth = _TestAuthViewModel()..emitCredentials(_credentials);
+      await tester.pumpWidget(_wrap(auth, repository));
+      final phone = _fieldWithLabel(AppStrings.editProfilePhoneLabel);
+      await tester.enterText(phone, '07700900123');
+      tester.view.viewInsets = const FakeViewPadding(bottom: 260);
+      await tester.pumpAndSettle();
+      expect(tester.testTextInput.isVisible, isTrue);
+
+      // Tap the form margin beside the field, as a phone user would.
+      await tester.tapAt(Offset(8, tester.getCenter(phone).dy));
+      await tester.pumpAndSettle();
+      expect(tester.testTextInput.isVisible, isFalse);
+      tester.view.resetViewInsets();
+      await tester.pumpAndSettle();
+      expect(_valueOf(tester, AppStrings.editProfilePhoneLabel), '07700900123');
+
+      await tester.ensureVisible(find.text(AppStrings.editProfileSave));
+      await tester.tap(find.text(AppStrings.editProfileSave));
+      await tester.pumpAndSettle();
+      expect(repository.savedPhoneNumber, '07700900123');
+    }, variant: phonePlatforms);
+
+    testWidgets('Save remains reachable by scrolling with the phone keyboard open', (tester) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(667, 375);
+      addTearDown(tester.view.reset);
+
+      final repository = _StubEditProfileRepository();
+      final auth = _TestAuthViewModel()..emitCredentials(_credentials);
+      await tester.pumpWidget(_wrap(auth, repository));
+      final phone = _fieldWithLabel(AppStrings.editProfilePhoneLabel);
+      await tester.ensureVisible(phone);
+      await tester.enterText(phone, '07700900123');
+      tester.view.viewInsets = const FakeViewPadding(bottom: 180);
+      await tester.pumpAndSettle();
+
+      final save = find.text(AppStrings.editProfileSave);
+      await tester.dragUntilVisible(save, find.byType(SingleChildScrollView), const Offset(0, -80));
+      await tester.pumpAndSettle();
+      expect(tester.testTextInput.isVisible, isTrue);
+      await tester.tap(save);
+      await tester.pumpAndSettle();
+      expect(repository.savedPhoneNumber, '07700900123');
+    }, variant: phonePlatforms);
 
     testWidgets('shows the email as read-only', (tester) async {
       final auth = _TestAuthViewModel();
