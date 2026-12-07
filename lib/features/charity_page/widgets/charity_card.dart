@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:cherry_mvp/core/config/feature_flags.dart';
 import 'package:cherry_mvp/core/config/app_strings.dart';
-import 'package:cherry_mvp/core/utils/image_provider_helper.dart';
+import 'package:cherry_mvp/features/charity_page/widgets/charity_logo.dart';
 import 'package:cherry_mvp/features/charity_page/charity_model.dart';
 
 class CharityCard extends StatefulWidget {
@@ -39,14 +39,7 @@ class CharityCardState extends State<CharityCard> {
                     ),
                   ],
                 ),
-                child: widget.charity.imageUrl.isNotEmpty
-                    ? ImageProviderHelper.buildImage(
-                        imagePath: widget.charity.imageUrl,
-                        height: 80,
-                        width: 80,
-                        borderRadius: BorderRadius.circular(12),
-                      )
-                    : SizedBox(height: 80, width: 80),
+                child: CharityLogo.picker(imagePath: widget.charity.imageUrl),
               ),
               const SizedBox(width: 15),
               Expanded(
