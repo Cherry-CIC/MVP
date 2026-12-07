@@ -20,6 +20,8 @@ class AuthGate extends StatefulWidget {
 
 class _AuthGateState extends State<AuthGate> {
   late Future<bool> _welcomeSeenFuture;
+  bool _welcomeSeenPersisting = false;
+  bool _welcomeSeenPersisted = false;
 
   @override
   void initState() {
@@ -35,6 +37,7 @@ class _AuthGateState extends State<AuthGate> {
   Future<void> _continueAsGuest() async {
     final preferences = await SharedPreferences.getInstance();
     await preferences.setBool(AuthGate.welcomeSeenPreferenceKey, true);
+    _welcomeSeenPersisted = true;
     if (!mounted) return;
     setState(() {
       _welcomeSeenFuture = Future.value(true);
@@ -42,12 +45,19 @@ class _AuthGateState extends State<AuthGate> {
   }
 
   Future<void> _markWelcomeSeen() async {
-    final preferences = await SharedPreferences.getInstance();
-    await preferences.setBool(AuthGate.welcomeSeenPreferenceKey, true);
-    if (!mounted) return;
-    setState(() {
-      _welcomeSeenFuture = Future.value(true);
-    });
+    if (_welcomeSeenPersisted || _welcomeSeenPersisting) return;
+    _welcomeSeenPersisting = true;
+    try {
+      final preferences = await SharedPreferences.getInstance();
+      await preferences.setBool(AuthGate.welcomeSeenPreferenceKey, true);
+      _welcomeSeenPersisted = true;
+      if (!mounted) return;
+      setState(() {
+        _welcomeSeenFuture = Future.value(true);
+      });
+    } finally {
+      _welcomeSeenPersisting = false;
+    }
   }
 
   @override
