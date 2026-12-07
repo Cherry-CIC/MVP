@@ -5,8 +5,13 @@ import 'package:cherry_mvp/core/utils/image_provider_helper.dart';
 import 'package:cherry_mvp/features/charity_page/charity_model.dart';
 
 class CharityCard extends StatefulWidget {
-  const CharityCard({super.key, required this.charity});
+  const CharityCard({
+    super.key,
+    required this.charity,
+    this.pickerDescription,
+  });
   final Charity charity;
+  final String? pickerDescription;
 
   @override
   CharityCardState createState() => CharityCardState();
@@ -53,12 +58,16 @@ class CharityCardState extends State<CharityCard> {
                       style: Theme.of(context).textTheme.titleSmall,
                     ),
                     Text(
-                      widget.charity.description ?? AppStrings.charityDescription,
+                      widget.pickerDescription ??
+                          widget.charity.description ??
+                          AppStrings.charityDescription,
                       style: Theme.of(context).textTheme.bodySmall?.copyWith(
                         color: Theme.of(context).colorScheme.onSurfaceVariant,
                       ),
-                      maxLines: 3,
-                      overflow: TextOverflow.ellipsis,
+                      maxLines: widget.pickerDescription == null ? 3 : null,
+                      overflow: widget.pickerDescription == null
+                          ? TextOverflow.ellipsis
+                          : TextOverflow.visible,
                       softWrap: true,
                     ),
                     if (FeatureFlags.showDeferredControls)

@@ -170,9 +170,13 @@ class _ProductRepositoryStub extends ProductRepository {
 }
 
 class _CharityRepositoryStub implements ICharityRepository {
+  final List<Charity> charities;
+  _CharityRepositoryStub([List<Charity>? charities])
+      : charities = charities ?? [_dogsTrust, _otherCharity];
+
   @override
   Future<Result<List<Charity>>> fetchCharities() async =>
-      Result.success([_dogsTrust, _otherCharity]);
+      Result.success(charities);
 }
 
 class _CheckoutRepositoryStub implements ICheckoutRepository {
@@ -228,6 +232,49 @@ Widget _wrapWithProviders({
 void main() {
   setUp(() {
     SharedPreferences.setMockInitialValues({});
+  });
+
+  testWidgets('Donate uses the short description for the matching charity ID only', (tester) async {
+    tester.view.physicalSize = const Size(320, 800);
+    tester.view.devicePixelRatio = 1;
+    tester.platformDispatcher.textScaleFactorTestValue = 1.5;
+    addTearDown(tester.view.reset);
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+
+    final unicef = _dogsTrust.copyWith(
+      id: 'JjtnorVqAxWBSmX8wOX9',
+      name: 'UNICEF',
+      description: 'Full UNICEF profile description.',
+    );
+    final other = unicef.copyWith(id: 'other-record', description: 'Another record with the same name.');
+    final navigator = NavigationProvider();
+    final repository = _CharityRepositoryStub([unicef, other]);
+    final productViewModel = ProductViewModel(
+      productRepository: _ProductRepositoryStub(),
+      navigator: navigator,
+    );
+    Future<void> openPage({required bool selectionMode}) async {
+      await tester.pumpWidget(_wrapWithProviders(
+        navigator: navigator,
+        productViewModel: productViewModel,
+        charityRepository: repository,
+        child: CharityPage(selectionMode: selectionMode),
+      ));
+      await tester.pumpAndSettle();
+    }
+
+    const shortDescription =
+        'Help children grow up healthy, with vaccines, clean water and care when emergencies strike.';
+    await openPage(selectionMode: true);
+    final shortText = find.text(shortDescription);
+    expect(shortText, findsOneWidget);
+    expect(tester.widget<Text>(shortText).maxLines, isNull);
+    expect(find.text(other.description!), findsOneWidget);
+    expect(find.text(unicef.description!), findsNothing);
+
+    await openPage(selectionMode: false);
+    expect(shortText, findsNothing);
+    expect(find.text(unicef.description!), findsOneWidget);
   });
 
   testWidgets(
