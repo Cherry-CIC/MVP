@@ -91,8 +91,11 @@ class _Registration extends Fake implements RegisterRepository {
 
   _Registration(this.auth);
 
+  RegisterRequest? submittedRequest;
+
   @override
   Future<Result<UserCredentials?>> register(RegisterRequest request) {
+    submittedRequest = request;
     auth.changeUser(user);
     return profile.future;
   }
@@ -170,7 +173,7 @@ class _Harness {
     await tester.pumpAndSettle();
   }
 
-  Future<void> submitForm(WidgetTester tester, {bool fromLogin = false}) async {
+  Future<void> submitForm(WidgetTester tester, {bool fromLogin = false, String firstName = 'Alex'}) async {
     await tester.tap(find.text(fromLogin ? AppStrings.login : AppStrings.createAccount).first);
     await tester.pumpAndSettle();
     await tester.tap(find.text(AppStrings.continueWithEmail));
@@ -182,7 +185,7 @@ class _Harness {
       await tester.pumpAndSettle();
     }
     final fields = find.byType(TextFormField);
-    const values = ['alex', 'Alex', _email, '07123456789', 'password123', 'password123'];
+    final values = ['alex', firstName, _email, '07123456789', 'password123', 'password123'];
     for (var i = 0; i < values.length; i++) {
       await tester.enterText(fields.at(i), values[i]);
     }
@@ -207,6 +210,17 @@ class _Harness {
 }
 
 void main() {
+  for (final firstName in ['', '   ']) {
+    testWidgets('can sign up with a ${firstName.isEmpty ? 'blank' : 'spaces-only'} first name', (tester) async {
+      final h = _Harness();
+      await h.pump(tester);
+      await h.submitForm(tester, firstName: firstName);
+
+      expect(h.registration.submittedRequest?.firstname, '');
+      await h.completeProfile(tester);
+    });
+  }
+
   for (final fromLogin in [false, true]) {
     testWidgets('sign up via ${fromLogin ? 'login' : 'welcome'} and skip once', (tester) async {
       final h = _Harness();
