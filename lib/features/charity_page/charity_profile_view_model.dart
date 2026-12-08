@@ -24,6 +24,7 @@ class CharityProfileViewModel extends ChangeNotifier {
   CharityProfileViewModel({
     required this.args,
     required this.repository,
+    this.beginProductLoad,
     this.deletedListings,
     this.blockedUsers,
     this.pageSize = 20,
@@ -34,6 +35,7 @@ class CharityProfileViewModel extends ChangeNotifier {
 
   final CharityProfileArgs args;
   final ICharityProfileRepository repository;
+  final void Function(Iterable<Product>) Function()? beginProductLoad;
   final DeletedListings? deletedListings;
   final BlockedUsers? blockedUsers;
   final int pageSize;
@@ -135,10 +137,7 @@ class CharityProfileViewModel extends ChangeNotifier {
 
     _charity = resolvedCharity;
 
-    final productsResult = await repository.fetchProducts(
-      resolvedCharity,
-      limit: pageSize,
-    );
+    final productsResult = await _fetchProductPage(resolvedCharity, requestId, resolvedCharity.id);
     if (_disposed || requestId != _requestSequence) return;
 
     await _applyInitialProductsResult(
@@ -190,6 +189,21 @@ class CharityProfileViewModel extends ChangeNotifier {
     _errorMessage = null;
     _loadMoreErrorMessage = null;
     notifyListeners();
+  }
+
+  Future<Result<CharityProfilePageData>> _fetchProductPage(
+    Charity charity,
+    int requestId,
+    String targetCharityId, {
+    String? cursor,
+  }) async {
+    final reconcileCounts = beginProductLoad?.call();
+    final result = await repository.fetchProducts(charity, limit: pageSize, cursor: cursor);
+    final page = result.value;
+    if (!_disposed && requestId == _requestSequence && result.isSuccess && page != null) {
+      reconcileCounts?.call(_filterOwnedVisible(page.products, targetCharityId));
+    }
+    return result;
   }
 
   Future<void> _applyInitialProductsResult({
@@ -264,9 +278,10 @@ class CharityProfileViewModel extends ChangeNotifier {
       attempts++;
       final requestedCursor = cursor;
       try {
-        final result = await repository.fetchProducts(
+        final result = await _fetchProductPage(
           currentCharity,
-          limit: pageSize,
+          requestId,
+          targetCharityId,
           cursor: requestedCursor,
         );
         if (_disposed || requestId != _requestSequence) return;

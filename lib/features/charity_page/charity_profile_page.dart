@@ -57,6 +57,7 @@ class _CharityProfilePageState extends State<CharityProfilePage> {
     _viewModel = CharityProfileViewModel(
       args: widget.args,
       repository: repo,
+      beginProductLoad: _maybeRead<ProductViewModel>()?.beginProductCountRefresh,
       deletedListings: _maybeRead<DeletedListings>(),
       blockedUsers: _maybeRead<BlockedUsers>(),
     );
