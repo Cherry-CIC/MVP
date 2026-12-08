@@ -109,6 +109,26 @@ void main() {
     },
   );
 
+  test('cold Home keeps the newer feed count when an older liked-items read finishes', () async {
+    final pendingLikes = Completer<Result<List<Product>>>();
+    final model = ProductViewModel(
+      productRepository: _LikeUpdateRepository(
+        likeUpdate: const ProductLikeUpdate(liked: true, likes: 1),
+        unlikeUpdate: const ProductLikeUpdate(liked: false, likes: 0),
+        likedProductsCompleters: [pendingLikes],
+      ),
+      navigator: NavigationProvider(),
+    );
+    addTearDown(model.dispose);
+    final hydration = model.hydrateLikedProducts();
+    final feedProduct = _product(likes: 4);
+    model.beginProductCountRefresh()([feedProduct]);
+    pendingLikes.complete(Result.success([_product(likes: 3)]));
+    expect((await hydration).isSuccess, isTrue);
+    expect(model.isProductLiked(feedProduct.id), isTrue);
+    expect(model.getLikesCount(feedProduct), 4);
+  });
+
   test('uses an idempotent API count without adding another like', () async {
     final product = _product(likes: 1);
     final viewModel = ProductViewModel(

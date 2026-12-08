@@ -835,7 +835,6 @@ class ProductViewModel extends ChangeNotifier {
 
     for (final product in products) {
       if ((_countRevisions[product.id] ?? 0) > revision) continue;
-      if (!_likeCountOverrides.containsKey(product.id)) continue;
       _countRevisions[product.id] = revision;
       if (_likeCountOverrides[product.id] != product.likes) {
         _likeCountOverrides[product.id] = product.likes;
