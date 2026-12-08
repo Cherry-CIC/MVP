@@ -185,10 +185,10 @@ class _RegisterFormState extends State<RegisterForm> {
 
               // FirstName Field
               LabeledInputField(
-                label: 'First Name',
+                label: 'First name (optional)',
                 hint: 'Enter your first name',
                 controller: _firstNameController,
-                validator: validateFirstName,
+                validator: (value) => (value ?? '').trim().isEmpty ? null : validateFirstName(value),
                 prefixIcon: Icons.person,
               ),
               const SizedBox(height: 20),
@@ -254,7 +254,7 @@ class _RegisterFormState extends State<RegisterForm> {
                                   if (_formKey.currentState!.validate()) {
                                     final email = _emailController.text.trim();
                                     final account = await viewModel.register(
-                                      _firstNameController.text,
+                                      _firstNameController.text.trim(),
                                       email,
                                       _userNameController.text,
                                       _phoneNumberController.text,
