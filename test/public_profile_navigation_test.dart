@@ -417,6 +417,7 @@ void main() {
         apiService: apiService,
       );
 
+      app.products.cacheLikedProducts([profileSummaryProduct]);
       app.products.goToProductPage(firstProduct);
       await tester.pumpAndSettle();
       expect(find.text('First jumper'), findsOneWidget);
@@ -472,6 +473,8 @@ void main() {
       expect(find.text(AppStrings.productPageDonatingTo), findsOneWidget);
       expect(find.text('Samaritans'), findsOneWidget);
       expect(find.text(AppStrings.productPageCharityLearnMore), findsOneWidget);
+      expect(app.products.getLikesCount(profileSummaryProduct), 1);
+      expect(app.products.isProductLiked(profileSummaryProduct.id), isTrue);
       expect(apiService.requestedEndpoints, hasLength(1));
 
       // Navigating back preserves the original product and its charity card.

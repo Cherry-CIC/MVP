@@ -74,6 +74,10 @@ class _ProductRepositoryStub extends ProductRepository {
   final requestedIds = <String>[];
 
   @override
+  Future<Result<ProductLikeUpdate>> unlikeProduct(String productId) async =>
+      Result.success(const ProductLikeUpdate(liked: false, likes: 2));
+
+  @override
   Future<Result<Product>> fetchProduct(String productId) {
     requestedIds.add(productId);
     return onFetch(productId);
@@ -93,6 +97,7 @@ Product _product({
   required String id,
   required String name,
   String userId = 'seller-1',
+  int likes = 7,
 }) {
   return Product(
     id: id,
@@ -104,7 +109,7 @@ Product _product({
     donation: 18,
     price: 20,
     securityFee: 2,
-    likes: 7,
+    likes: likes,
     number: 1,
     size: 'M',
     postageSizeId: 'small',
@@ -202,6 +207,32 @@ void _expectOwnerDetails(WidgetTester tester, Product product) {
 }
 
 void main() {
+  for (final unlikeWhileLoading in [false, true]) {
+    final scenario = unlikeWhileLoading ? 'preserves a newer unlike' : 'shows a newer server count';
+    testWidgets('Profile detail fetch $scenario', (tester) async {
+      final pending = Completer<Result<Product>>();
+      final harness = await _pumpProfile(tester, repository: _ProductRepositoryStub((_) => pending.future));
+      final model = harness.productViewModel;
+      final cached = _product(id: 'listing-1', name: 'Shirt', likes: 3);
+      model.cacheLikedProducts([cached]);
+      model.beginProductCountRefresh()([cached]);
+
+      await tester.tap(find.widgetWithText(SellerListingCard, 'First listing'));
+      await tester.pump();
+      if (unlikeWhileLoading) {
+        expect((await model.setProductLiked(cached, false)).isSuccess, isTrue);
+      }
+      pending.complete(Result.success(_product(id: cached.id, name: cached.name, likes: 4)));
+      await tester.pumpAndSettle();
+
+      final expectedCount = unlikeWhileLoading ? 2 : 4;
+      final header = find.byType(ProductHeaderCarousel);
+      expect(find.descendant(of: header, matching: find.text('$expectedCount')), findsOneWidget);
+      expect(model.getLikesCount(cached), expectedCount);
+      expect(model.isProductLiked(cached.id), !unlikeWhileLoading);
+    });
+  }
+
   testWidgets('Profile details never offer buying when the API omits the seller ID', (tester) async {
     final harness = await _pumpProfile(
       tester,
