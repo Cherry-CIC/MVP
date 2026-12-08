@@ -1,3 +1,7 @@
+import 'dart:ui' as ui;
+
+import 'package:cherry_mvp/features/charity_page/widgets/logo_edge_colour.dart';
+import 'package:flutter/foundation.dart';
 import 'package:cherry_mvp/features/charity_page/widgets/charity_logo.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -45,4 +49,85 @@ void main() {
     expect(image.image, const NetworkImage(other));
     expect(image.fit, BoxFit.contain);
   });
+
+  test('unfamiliar artwork uses its edge colour or white', () async {
+    for (final scenario in ['solid', 'near match', 'thin border', 'transparent', 'mixed']) {
+      final image = await _drawLogo(scenario);
+      try {
+        final fill = await sampleLogoEdgeColour(image);
+        expect(
+          fill,
+          ['solid', 'near match', 'thin border'].contains(scenario) ? _purple : Colors.white,
+          reason: scenario,
+        );
+      } finally {
+        image.dispose();
+      }
+    }
+  });
+
+  for (final brightness in Brightness.values) {
+    testWidgets('new artwork matches both badges in ${brightness.name} mode', (tester) async {
+      const path = 'https://example.org/new-charity.png';
+      const provider = NetworkImage(path);
+      final image = (await tester.runAsync(() => _drawLogo('solid')))!;
+      final cache = PaintingBinding.instance.imageCache;
+      cache.putIfAbsent(provider, () => OneFrameImageStreamCompleter(SynchronousFuture(ImageInfo(image: image))));
+      addTearDown(() => cache.evict(provider));
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: ThemeData(brightness: brightness),
+          home: const Center(
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                CharityLogo.product(imagePath: path),
+                CharityLogo.picker(imagePath: path),
+              ],
+            ),
+          ),
+        ),
+      );
+      final badges = find.descendant(of: find.byType(CharityLogo), matching: find.byType(Container));
+      // Raster readback completes on the engine thread, outside the fake widget clock.
+      for (var i = 0; i < 100; i++) {
+        if (tester.widgetList<Container>(badges).every((w) => (w.decoration as BoxDecoration).color == _purple)) break;
+        await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 10)));
+        await tester.pump();
+      }
+      expect(tester.widgetList<Container>(badges).map((w) => (w.decoration as BoxDecoration).color), [
+        _purple,
+        _purple,
+      ]);
+      for (final widget in tester.widgetList<Image>(find.byType(Image))) {
+        expect(widget.fit, BoxFit.contain);
+        expect(widget.image, provider);
+      }
+    });
+  }
+}
+
+const _purple = Color(0xFF654395);
+
+Future<ui.Image> _drawLogo(String scenario) async {
+  final recorder = ui.PictureRecorder();
+  final canvas = Canvas(recorder);
+  if (scenario != 'transparent') {
+    canvas.drawColor(_purple, BlendMode.src);
+  }
+  if (scenario == 'mixed' || scenario == 'near match') {
+    canvas.drawRect(
+      Rect.fromLTWH(0, 0, scenario == 'mixed' ? 48 : 16, 64),
+      Paint()..color = scenario == 'mixed' ? Colors.orange : const Color(0xFF674295),
+    );
+  }
+  // The foreground dominates the area but never touches the perimeter.
+  canvas.drawRect(const Rect.fromLTWH(6, 6, 84, 52), Paint()..color = Colors.black);
+  if (scenario == 'thin border') canvas.drawRect(const Rect.fromLTWH(1, 1, 94, 62), Paint()..color = Colors.black);
+  final picture = recorder.endRecording();
+  try {
+    return await picture.toImage(96, 64);
+  } finally {
+    picture.dispose();
+  }
 }

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:cherry_mvp/core/utils/image_provider_helper.dart';
+import 'logo_edge_colour.dart';
 
 class _Artwork {
   const _Artwork(this.asset, [this.background = Colors.white]);
@@ -9,7 +10,7 @@ class _Artwork {
 }
 
 // Display copies of the reviewed catalogue artwork. A new image path falls
-// back to the supplied image until its background has been reviewed.
+// back to the supplied image and its sampled edge colour.
 const _catalogue = <String, _Artwork>{
   'Alzheimers_Society_Logo_2023.svg.webp': _Artwork('alzheimer_s_society'),
   'World_Animal_Protection_logo.png': _Artwork('world_animal_protection'),
@@ -61,21 +62,82 @@ class CharityLogo extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final artwork = _artworkFor(imagePath);
-    return Container(
+    final path = artwork == null ? imagePath : 'assets/charity_logos/${artwork.asset}.png';
+    final child = path.isEmpty
+        ? null
+        : ImageProviderHelper.buildImage(
+            imagePath: path,
+            fit: BoxFit.contain,
+            errorWidget: const Icon(Icons.broken_image_outlined, color: Colors.black54),
+          );
+
+    Widget badge(Color background) => Container(
       width: width,
       height: height,
-      decoration: BoxDecoration(
-        color: artwork?.background ?? Colors.white,
-        borderRadius: BorderRadius.circular(radius),
-      ),
+      decoration: BoxDecoration(color: background, borderRadius: BorderRadius.circular(radius)),
       padding: EdgeInsets.all(padding),
-      child: imagePath.isEmpty
-          ? null
-          : ImageProviderHelper.buildImage(
-              imagePath: artwork == null ? imagePath : 'assets/charity_logos/${artwork.asset}.png',
-              fit: BoxFit.contain,
-              errorWidget: const Icon(Icons.broken_image_outlined, color: Colors.black54),
-            ),
+      child: child,
     );
+
+    if (artwork != null || path.isEmpty) return badge(artwork?.background ?? Colors.white);
+    return _AutomaticLogoFill(key: ValueKey(path), image: ImageProviderHelper.getImageProvider(path), badge: badge);
   }
+}
+
+class _AutomaticLogoFill extends StatefulWidget {
+  const _AutomaticLogoFill({super.key, required this.image, required this.badge});
+
+  final ImageProvider image;
+  final Widget Function(Color) badge;
+
+  @override
+  State<_AutomaticLogoFill> createState() => _AutomaticLogoFillState();
+}
+
+class _AutomaticLogoFillState extends State<_AutomaticLogoFill> {
+  // Share the sample for as long as Flutter caches this decoded image.
+  static final _samples = Expando<Future<Color>>();
+  ImageStream? _stream;
+  late final _listener = ImageStreamListener(_onFrame, onError: (Object _, StackTrace? _) => _stopListening());
+  bool _listening = false;
+  Color _background = Colors.white;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final stream = widget.image.resolve(createLocalImageConfiguration(context));
+    if (stream.key == _stream?.key) return;
+    _stopListening();
+    _background = Colors.white;
+    _stream = stream;
+    _listening = true;
+    stream.addListener(_listener);
+  }
+
+  void _stopListening() {
+    if (!_listening) return;
+    _listening = false;
+    _stream!.removeListener(_listener);
+  }
+
+  Future<void> _onFrame(ImageInfo frame, bool synchronousCall) async {
+    final stream = _stream!;
+    final key = stream.key;
+    final sample = _samples[key] ??= sampleLogoEdgeColour(frame.image);
+    frame.dispose();
+    _stopListening();
+    final colour = await sample;
+    if (mounted && identical(stream, _stream) && _background != colour) {
+      setState(() => _background = colour);
+    }
+  }
+
+  @override
+  void dispose() {
+    _stopListening();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.badge(_background);
 }
