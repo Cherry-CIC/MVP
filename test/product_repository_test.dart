@@ -283,6 +283,26 @@ void main() {
       expect(apiService.lastQueryParameters, {'limit': 50});
     });
 
+    test('keeps liked listings with missing or null descriptions', () async {
+      final api = _RecordingApiService(
+        getValue: {
+          'data': {
+            'products': [
+              _productJson(id: 'missing')..remove('description'),
+              {..._productJson(id: 'null'), 'description': null},
+              _productJson(id: 'described'),
+            ],
+          },
+        },
+      );
+
+      final result = await ProductRepository(api).fetchLikedProducts();
+
+      expect(result.isSuccess, isTrue);
+      expect(result.value!.map((p) => p.id), ['missing', 'null', 'described']);
+      expect(result.value!.map((p) => p.description), ['', '', 'A liked test product']);
+    });
+
     test('returns an empty list for an empty API product list', () async {
       final repository = ProductRepository(
         _RecordingApiService(

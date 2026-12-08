@@ -81,10 +81,7 @@ class ProductRepository {
         return Result.failure(failureMessage);
       }
 
-      final json = Map<String, dynamic>.from(productData);
-      // The API permits listings without a description.
-      json['description'] ??= '';
-      final product = Product.fromJson(json);
+      final product = _parseProduct(productData);
       // Ownership must be known before the detail page can offer buyer actions.
       if (product.id != productId || (product.userId?.trim().isEmpty ?? true)) {
         return Result.failure(failureMessage);
@@ -229,9 +226,7 @@ class ProductRepository {
           }
 
           try {
-            final product = Product.fromJson(
-              Map<String, dynamic>.from(productData),
-            );
+            final product = _parseProduct(productData);
             if ((blockedUsers?.contains(product.userId) ?? false) ||
                 (deletedListings?.contains(product.id) ?? false)) {
               continue;
@@ -424,6 +419,13 @@ class ProductRepository {
 
   bool _isUnsuccessfulResponse(dynamic response) {
     return response is Map && response['success'] == false;
+  }
+
+  Product _parseProduct(Map<dynamic, dynamic> productData) {
+    final json = Map<String, dynamic>.from(productData);
+    // The API permits listings without a description.
+    json['description'] ??= '';
+    return Product.fromJson(json);
   }
 
   List<dynamic>? _extractProductList(dynamic response) {
