@@ -10,11 +10,12 @@ class OrderStatusTimeline extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final state = order.deliveryState.trim().toLowerCase();
-    final isPickupReady = state == 'awaiting_collection' ||
-        (order.pickupStatus.trim().toLowerCase() == 'awaiting_collection' &&
-            state != 'awaiting_confirmation' &&
-            state != 'delivered' &&
-            state != 'confirmed');
+    final isPickupReady = !_isTerminalIssue(state) &&
+        (state == 'awaiting_collection' ||
+            (order.pickupStatus.trim().toLowerCase() == 'awaiting_collection' &&
+                state != 'awaiting_confirmation' &&
+                state != 'delivered' &&
+                state != 'confirmed'));
     final current = _statusIndex(state, isPickupReady: isPickupReady);
     final steps = [
       'Order placed',

@@ -230,7 +230,6 @@ class _DeliveryReminderHostState extends State<DeliveryReminderHost> with Widget
     }
 
     final isCollection = order.canShowCollectionReminder;
-    final dismissalId = _dismissalId(order, openTime);
     final route = DialogRoute<Object>(
       context: context,
       builder: (_) => isCollection
@@ -249,11 +248,17 @@ class _DeliveryReminderHostState extends State<DeliveryReminderHost> with Widget
     });
     final action = await Navigator.of(context).push(route);
     if (!mounted) return;
-    final remember = action != DeliveryReminderAction.interrupted && !_dismissed.contains(dismissalId);
+    final closeIds = action == DeliveryReminderAction.interrupted
+        ? const <String>{}
+        : <String>{
+            _dismissalId(order, openTime),
+            _dismissalId(order, widget.now()),
+          };
+    final remember = closeIds.any((id) => !_dismissed.contains(id));
     setState(() {
       _dialog = null;
       _shownOrder = null;
-      if (remember) _dismissed.add(dismissalId);
+      if (remember) _dismissed.addAll(closeIds);
     });
     if (action == DeliveryReminderAction.interrupted) {
       if (_pending) _scheduleCheck();

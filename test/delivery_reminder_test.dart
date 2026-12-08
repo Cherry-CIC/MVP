@@ -5,6 +5,7 @@ import 'package:cherry_mvp/features/orders/orders_view_model.dart';
 import 'package:cherry_mvp/features/orders/widgets/delivery_reminder_dialog.dart';
 import 'package:cherry_mvp/features/orders/widgets/delivery_reminder_host.dart';
 import 'package:cherry_mvp/features/orders/widgets/delivery_timer_bubble.dart';
+import 'package:cherry_mvp/features/orders/widgets/order_status_timeline.dart';
 import 'package:cherry_mvp/features/orders/widgets/ready_to_collect_dialog.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/semantics.dart';
@@ -496,5 +497,89 @@ void main() {
     expect(attempted.first.queryParameters['q'], 'Locker B, 10 High Street, London, SW1A 1AA, GB');
     expect(attempted.last.host, 'www.google.com');
     expect(find.text('Could not open this link. Please try again.'), findsNothing);
+  });
+
+  testWidgets('collection dialog crossing expiry while open records expired dismissal and does not reappear', (
+    tester,
+  ) async {
+    var now = DateTime.utc(2026, 11, 10, 12);
+    final deadline = now.add(const Duration(seconds: 1));
+    final collectionOrder = OrderSummary.tryFromOrderJson({
+      'id': 'c-expire',
+      'productName': 'InPost Scarf',
+      'deliveryState': 'awaiting_collection',
+      'shipment': {
+        'id': 'sc-expire',
+        'status': 'en_route',
+        'pickupStatus': 'awaiting_collection',
+        'collectionDeadlineAt': deadline.toIso8601String(),
+      },
+    })!;
+    final repo = _Repository()..orders = [collectionOrder];
+
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await tester.pumpWidget(
+      MultiProvider(
+        providers: [
+          Provider<IOrdersRepository>.value(value: repo),
+          ChangeNotifierProvider(create: (_) => OrdersViewModel(repository: repo)),
+        ],
+        child: MaterialApp(
+          home: DeliveryReminderHost(
+            userId: 'buyer-crossing-expiry',
+            now: () => now,
+            builder: (_, timer) => Scaffold(body: const Text('Home'), floatingActionButton: timer),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Ready to collect'), findsOneWidget);
+
+    // Cross expiry while the modal remains open.
+    now = deadline;
+    await tester.pump(const Duration(seconds: 1));
+    expect(find.text('Collection window ended'), findsOneWidget);
+
+    await tester.tap(find.text('I understand'));
+    await tester.pumpAndSettle();
+    expect(find.byType(ReadyToCollectDialog), findsNothing);
+    expect(timerBubble, findsNothing);
+
+    // Refreshing on resume must not show the acknowledged expired dialog again.
+    background(tester);
+    await resume(tester);
+    expect(find.byType(ReadyToCollectDialog), findsNothing);
+    expect(timerBubble, findsNothing);
+  });
+
+  testWidgets('OrderStatusTimeline excludes terminal orders from pickup collection prompt', (tester) async {
+    final activePickup = OrderSummary.tryFromOrderJson({
+      'id': 't1',
+      'productName': 'Coat',
+      'deliveryState': 'awaiting_collection',
+      'deliveryLabel': 'Ready to collect',
+      'shipment': {
+        'id': 'st1',
+        'status': 'en_route',
+        'pickupStatus': 'awaiting_collection',
+        'collectionDeadlineAt': '2026-12-11T15:00:00.000Z',
+      },
+    })!;
+
+    await tester.pumpWidget(MaterialApp(home: Scaffold(body: OrderStatusTimeline(order: activePickup))));
+    expect(
+      find.text('Your parcel is waiting at the pickup point. Please collect it before the window ends.'),
+      findsOneWidget,
+    );
+
+    final terminalPickup = activePickup.copyWith(deliveryState: 'failed', deliveryLabel: 'Delivery issue');
+    await tester.pumpWidget(MaterialApp(home: Scaffold(body: OrderStatusTimeline(order: terminalPickup))));
+    expect(find.text('This order needs attention.'), findsOneWidget);
+    expect(
+      find.text('Your parcel is waiting at the pickup point. Please collect it before the window ends.'),
+      findsNothing,
+    );
   });
 }
