@@ -53,6 +53,7 @@ class _HomeRepositoryStub implements IHomeRepository {
   _HomeRepositoryStub([this.productsForCategory]);
 
   final List<Product> Function(String? categoryId)? productsForCategory;
+  Completer<Result<ProductPage>>? pendingFetch;
 
   @override
   Future<Result<ProductPage>> fetchProducts({
@@ -61,6 +62,11 @@ class _HomeRepositoryStub implements IHomeRepository {
     String? search,
     String? categoryId,
   }) async {
+    final pending = pendingFetch;
+    if (pending != null) {
+      pendingFetch = null;
+      return pending.future;
+    }
     return Result.success(
       ProductPage(
         products: productsForCategory?.call(categoryId) ?? const <Product>[],
@@ -221,6 +227,7 @@ class _PublicProfileRepositoryStub implements IPublicUserProfileRepository {
 
 Future<NavigationProvider> _pumpHomePage(
   WidgetTester tester, {
+  _HomeRepositoryStub? homeRepository,
   _ProductRepositoryStub? likeRepository,
   _ProfileListingsRepositoryStub? listingsRepository,
   NavigatorObserver? observer,
@@ -244,13 +251,16 @@ Future<NavigationProvider> _pumpHomePage(
         ChangeNotifierProvider(create: (_) => SearchController()),
         Provider<ProductRepository>(create: (_) => likeRepository ?? _ProductRepositoryStub()),
         ChangeNotifierProvider(
-          create: (_) => HomeViewModel(homeRepository: _HomeRepositoryStub(productsForCategory)),
-        ),
-        ChangeNotifierProvider(
           create: (context) => ProductViewModel(
             productRepository: context.read<ProductRepository>(),
             currentUserIdProvider: likeRepository == null ? null : () => 'buyer',
             navigator: navigator,
+          ),
+        ),
+        ChangeNotifierProvider(
+          create: (context) => HomeViewModel(
+            homeRepository: homeRepository ?? _HomeRepositoryStub(productsForCategory),
+            beginProductLoad: context.read<ProductViewModel>().beginProductCountRefresh,
           ),
         ),
         ChangeNotifierProvider(
@@ -318,17 +328,31 @@ Future<void> _openOrders(WidgetTester tester) async {
 
 void main() {
   group('listing hearts', () {
-    Future<void> setup(WidgetTester t, _ProductRepositoryStub repo, {List<Product> Function(String?)? feed}) async {
+    Product currentFirst(_ProductRepositoryStub repo, {int? likes}) =>
+        Product.fromJson({
+          ..._firstProduct.toJson(),
+          'likes': likes ?? (repo.otherLikes + (repo.liked ? 1 : 0)),
+        });
+
+    Future<_HomeRepositoryStub> setup(
+      WidgetTester t,
+      _ProductRepositoryStub repo, {
+      List<Product> Function(String?)? feed,
+    }) async {
       SharedPreferences.setMockInitialValues({});
       t.view.physicalSize = const Size(430, 932);
       t.view.devicePixelRatio = 1;
       addTearDown(t.view.resetPhysicalSize);
       addTearDown(t.view.resetDevicePixelRatio);
+      final homeRepo = _HomeRepositoryStub(
+        feed ?? (_) => [currentFirst(repo), _selectedProduct],
+      );
       await _pumpHomePage(
         t,
+        homeRepository: homeRepo,
         likeRepository: repo,
-        productsForCategory: feed ?? (_) => [_firstProduct, _selectedProduct],
       );
+      return homeRepo;
     }
 
     Finder heart(Product p) => find.byKey(ValueKey('product-like-${p.id}'));
@@ -346,7 +370,7 @@ void main() {
       await setup(
         t,
         repo,
-        feed: (_) => reversed ? [_selectedProduct, _firstProduct] : [_firstProduct, _selectedProduct],
+        feed: (_) => reversed ? [_selectedProduct, currentFirst(repo)] : [currentFirst(repo), _selectedProduct],
       );
       final pos = t.getTopLeft(heart(_firstProduct));
       check(_firstProduct, false, 0);
@@ -441,6 +465,65 @@ void main() {
       await t.tap(heart(_firstProduct));
       await t.pumpAndSettle();
       check(_firstProduct, false, 2);
+    });
+    testWidgets('an older Home feed response cannot overwrite a like or unlike confirmed while loading', (t) async {
+      final repo = _ProductRepositoryStub()..otherLikes = 2;
+      final homeRepo = await setup(t, repo);
+      check(_firstProduct, false, 2);
+
+      final home = t.element(heart(_firstProduct)).read<HomeViewModel>();
+      final staleBeforeLike = Completer<Result<ProductPage>>();
+      homeRepo.pendingFetch = staleBeforeLike;
+      final refreshBeforeLike = home.refreshProducts();
+
+      await t.tap(heart(_firstProduct));
+      await t.pumpAndSettle();
+      check(_firstProduct, true, 3);
+
+      staleBeforeLike.complete(
+        Result.success(
+          ProductPage(
+            products: [currentFirst(repo, likes: 2), _selectedProduct],
+            limit: 20,
+            nextCursor: null,
+            hasMore: false,
+          ),
+        ),
+      );
+      await refreshBeforeLike;
+      await t.pumpAndSettle();
+      check(_firstProduct, true, 3);
+
+      final staleBeforeUnlike = Completer<Result<ProductPage>>();
+      homeRepo.pendingFetch = staleBeforeUnlike;
+      final refreshBeforeUnlike = home.refreshProducts();
+
+      await t.tap(heart(_firstProduct));
+      await t.pumpAndSettle();
+      check(_firstProduct, false, 2);
+
+      staleBeforeUnlike.complete(
+        Result.success(
+          ProductPage(
+            products: [currentFirst(repo, likes: 3), _selectedProduct],
+            limit: 20,
+            nextCursor: null,
+            hasMore: false,
+          ),
+        ),
+      );
+      await refreshBeforeUnlike;
+      await t.pumpAndSettle();
+      check(_firstProduct, false, 2);
+
+      await t.tap(heart(_firstProduct));
+      await t.pumpAndSettle();
+      check(_firstProduct, true, 3);
+
+      repo.otherLikes = 4;
+      await home.refreshProducts();
+      await t.pumpAndSettle();
+      check(_firstProduct, true, 5);
     });
   });
 
