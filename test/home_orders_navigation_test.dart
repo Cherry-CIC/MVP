@@ -1,3 +1,4 @@
+import 'package:cherry_mvp/features/liked_items/liked_items_view_model.dart';
 import 'dart:async';
 
 import 'package:cherry_mvp/core/config/app_images.dart';
@@ -140,8 +141,36 @@ class _DonationRepositoryStub extends Fake implements IDonationRepository {}
 class _ProductRepositoryStub extends ProductRepository {
   _ProductRepositoryStub() : super(_ApiServiceMock());
 
+  int otherLikes = 0;
+  bool liked = false;
+  bool reject = false;
+  Completer<Result<List<Product>>>? pendingRead;
+
   @override
-  Future<Result<List<Product>>> fetchLikedProducts() async => Result.success(const []);
+  Future<Result<ProductLikeUpdate>> likeProduct(Product product) async {
+    if (reject) return Result.failure('Test save failed');
+    liked = true;
+    return Result.success(ProductLikeUpdate(liked: true, likes: otherLikes + 1));
+  }
+
+  @override
+  Future<Result<ProductLikeUpdate>> unlikeProduct(String id) async {
+    if (reject) return Result.failure('Test save failed');
+    liked = false;
+    return Result.success(ProductLikeUpdate(liked: false, likes: otherLikes));
+  }
+
+  @override
+  Future<Result<List<Product>>> fetchLikedProducts() async {
+    if (pendingRead != null) return pendingRead!.future;
+    return Result.success(
+      liked
+          ? [
+              Product.fromJson({..._firstProduct.toJson(), 'likes': otherLikes + 1}),
+            ]
+          : [],
+    );
+  }
 }
 
 class _NavigationObserver extends NavigatorObserver {
@@ -192,6 +221,7 @@ class _PublicProfileRepositoryStub implements IPublicUserProfileRepository {
 
 Future<NavigationProvider> _pumpHomePage(
   WidgetTester tester, {
+  _ProductRepositoryStub? likeRepository,
   _ProfileListingsRepositoryStub? listingsRepository,
   NavigatorObserver? observer,
   _OrdersRepositoryStub? ordersRepository,
@@ -212,13 +242,14 @@ Future<NavigationProvider> _pumpHomePage(
         ),
         Provider<IOrdersRepository>.value(value: orders),
         ChangeNotifierProvider(create: (_) => SearchController()),
-        Provider<ProductRepository>(create: (_) => _ProductRepositoryStub()),
+        Provider<ProductRepository>(create: (_) => likeRepository ?? _ProductRepositoryStub()),
         ChangeNotifierProvider(
           create: (_) => HomeViewModel(homeRepository: _HomeRepositoryStub(productsForCategory)),
         ),
         ChangeNotifierProvider(
           create: (context) => ProductViewModel(
             productRepository: context.read<ProductRepository>(),
+            currentUserIdProvider: likeRepository == null ? null : () => 'buyer',
             navigator: navigator,
           ),
         ),
@@ -286,6 +317,133 @@ Future<void> _openOrders(WidgetTester tester) async {
 }
 
 void main() {
+  group('listing hearts', () {
+    Future<void> setup(WidgetTester t, _ProductRepositoryStub repo, {List<Product> Function(String?)? feed}) async {
+      SharedPreferences.setMockInitialValues({});
+      t.view.physicalSize = const Size(430, 932);
+      t.view.devicePixelRatio = 1;
+      addTearDown(t.view.resetPhysicalSize);
+      addTearDown(t.view.resetDevicePixelRatio);
+      await _pumpHomePage(
+        t,
+        likeRepository: repo,
+        productsForCategory: feed ?? (_) => [_firstProduct, _selectedProduct],
+      );
+    }
+
+    Finder heart(Product p) => find.byKey(ValueKey('product-like-${p.id}'));
+    void check(Product p, bool filled, int count) {
+      expect(find.descendant(of: heart(p), matching: find.text('$count')), findsOneWidget);
+      expect(
+        find.descendant(of: heart(p), matching: filled ? find.byType(Image) : find.byIcon(Icons.favorite_outline)),
+        findsOneWidget,
+      );
+    }
+
+    testWidgets('same grid position shows correct heart after Profile and reordered Home feed', (t) async {
+      final repo = _ProductRepositoryStub();
+      bool reversed = false;
+      await setup(
+        t,
+        repo,
+        feed: (_) => reversed ? [_selectedProduct, _firstProduct] : [_firstProduct, _selectedProduct],
+      );
+      final pos = t.getTopLeft(heart(_firstProduct));
+      check(_firstProduct, false, 0);
+      check(_selectedProduct, false, 3);
+      await t.tap(heart(_firstProduct));
+      await t.pumpAndSettle();
+      check(_firstProduct, true, 1);
+      check(_selectedProduct, false, 3);
+      final home = t.element(heart(_firstProduct)).read<HomeViewModel>();
+      await t.tap(find.text('Profile'));
+      await t.pumpAndSettle();
+      expect(find.byType(ProfilePage), findsOneWidget);
+      reversed = true;
+      await home.refreshProducts();
+      await t.tap(find.text('Home'));
+      await t.pumpAndSettle();
+      expect(t.getTopLeft(heart(_selectedProduct)), pos);
+      check(_firstProduct, true, 1);
+      check(_selectedProduct, false, 3);
+      await t.tap(heart(_firstProduct));
+      await t.pumpAndSettle();
+      check(_firstProduct, false, 0);
+    });
+    testWidgets('rejected like on Home keeps the count and shows retry feedback', (t) async {
+      final repo = _ProductRepositoryStub()..reject = true;
+      await setup(t, repo);
+      await t.tap(heart(_firstProduct));
+      await t.pumpAndSettle();
+      check(_firstProduct, false, 0);
+      expect(find.text('Couldn’t update your like. Please try again.'), findsOneWidget);
+      expect(find.text('Test save failed'), findsNothing);
+    });
+    testWidgets('an older Liked Items read preserves the confirmed Home count', (t) async {
+      final repo = _ProductRepositoryStub();
+      await setup(t, repo);
+      final vm = t.element(heart(_firstProduct)).read<ProductViewModel>();
+      final liked = LikedItemsViewModel(productRepository: repo, productViewModel: vm);
+      addTearDown(liked.dispose);
+      repo.pendingRead = Completer();
+      final read = liked.loadLikedProducts();
+      await t.tap(heart(_firstProduct));
+      await t.pumpAndSettle();
+      check(_firstProduct, true, 1);
+      repo.pendingRead!.complete(Result.success([]));
+      await read;
+      await t.pumpAndSettle();
+      check(_firstProduct, true, 1);
+    });
+    testWidgets('an older Liked Items response cannot restore a removed heart', (t) async {
+      final repo = _ProductRepositoryStub()..liked = true;
+      await setup(t, repo);
+      check(_firstProduct, true, 1);
+      final vm = t.element(heart(_firstProduct)).read<ProductViewModel>();
+      final liked = LikedItemsViewModel(productRepository: repo, productViewModel: vm);
+      addTearDown(liked.dispose);
+      repo.pendingRead = Completer();
+      final read = liked.loadLikedProducts();
+      await t.tap(heart(_firstProduct));
+      await t.pumpAndSettle();
+      check(_firstProduct, false, 0);
+      repo.pendingRead!.complete(
+        Result.success([
+          Product.fromJson({..._firstProduct.toJson(), 'likes': 1}),
+        ]),
+      );
+      await read;
+      await t.pumpAndSettle();
+      expect(repo.liked, false);
+      check(_firstProduct, false, 0);
+    });
+    testWidgets('Home restore failure after returning from Profile preserves a saved heart', (t) async {
+      final repo = _ProductRepositoryStub()
+        ..liked = true
+        ..otherLikes = 2;
+      await setup(t, repo);
+      check(_firstProduct, true, 3);
+      await t.tap(find.text('Profile'));
+      await t.pumpAndSettle();
+      repo.pendingRead = Completer();
+      await t.tap(find.text('Home'));
+      await t.pumpAndSettle();
+      repo.pendingRead!.complete(Result.failure('Test refresh failed'));
+      await t.pumpAndSettle();
+      expect(repo.liked, true);
+      check(_firstProduct, true, 3);
+      repo.reject = true;
+      await t.tap(heart(_firstProduct));
+      await t.pumpAndSettle();
+      check(_firstProduct, true, 3);
+      expect(find.text('Couldn’t update your like. Please try again.'), findsOneWidget);
+      repo.reject = false;
+      await t.tap(heart(_firstProduct));
+      await t.pumpAndSettle();
+      check(_firstProduct, false, 2);
+    });
+  });
+
   testWidgets('timer sits above Home navigation and clears after confirming in My Orders', (tester) async {
     SharedPreferences.setMockInitialValues({
       'deliveryReminder.buyer': ['a'],
@@ -798,3 +956,35 @@ void main() {
     },
   );
 }
+
+const _firstProduct = Product(
+  id: 'home-first-product',
+  userId: 'seller-1',
+  name: 'Green shirt',
+  description: 'A green shirt from the first seller',
+  quality: 'Good',
+  productImages: [AppImages.product1],
+  donation: 10,
+  price: 11,
+  securityFee: 1,
+  likes: 0,
+  number: 1,
+  size: 'M',
+  postageSizeId: 'small',
+);
+
+const _selectedProduct = Product(
+  id: 'home-selected-product',
+  userId: 'seller-2',
+  name: 'Blue jumper',
+  description: 'A blue jumper from the selected seller',
+  quality: 'Very good',
+  productImages: [AppImages.product2],
+  donation: 20,
+  price: 22,
+  securityFee: 2,
+  likes: 3,
+  number: 1,
+  size: 'L',
+  postageSizeId: 'small',
+);

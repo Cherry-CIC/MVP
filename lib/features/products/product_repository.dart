@@ -203,53 +203,55 @@ class ProductRepository {
   Future<Result<List<Product>>> fetchLikedProducts() async {
     try {
       final blockedHydration = blockedUsers?.ensureHydrated();
-      final result = await _apiService.get<dynamic>(
-        ApiEndpoints.likedProducts,
-        queryParameters: const {'limit': _likedProductsPageLimit},
-      );
-      if (blockedHydration != null) {
-        await blockedHydration;
-      }
-      if (blockedUsers != null && !blockedUsers!.isAuthoritative) {
-        return Result.failure(_loadFailureMessage);
-      }
-      if (!result.isSuccess) {
-        return Result.failure(result.error ?? _loadFailureMessage);
-      }
-
-      final response = result.value;
-      if (_isUnsuccessfulResponse(response)) {
-        return Result.failure(_loadFailureMessage);
-      }
-
-      final productList = _extractProductList(response);
-      if (productList == null) {
-        return Result.success(const <Product>[]);
-      }
-
       final products = <Product>[];
       final seenProductIds = <String>{};
-
-      for (final productData in productList) {
-        if (productData is! Map) {
-          continue;
+      final seenCursors = <String>{};
+      String? cursor;
+      do {
+        final result = await _apiService.get<dynamic>(
+          ApiEndpoints.likedProducts,
+          queryParameters: {'limit': _likedProductsPageLimit, 'cursor': ?cursor},
+        );
+        if (blockedHydration != null) await blockedHydration;
+        if (blockedUsers != null && !blockedUsers!.isAuthoritative) {
+          return Result.failure(_loadFailureMessage);
+        }
+        if (!result.isSuccess) return Result.failure(result.error ?? _loadFailureMessage);
+        final response = result.value;
+        final productList = _extractProductList(response);
+        if (_isUnsuccessfulResponse(response) || productList == null) {
+          return Result.failure(_loadFailureMessage);
         }
 
-        try {
-          final product = Product.fromJson(
-            Map<String, dynamic>.from(productData),
-          );
-          if ((blockedUsers?.contains(product.userId) ?? false) ||
-              (deletedListings?.contains(product.id) ?? false)) {
+        for (final productData in productList) {
+          if (productData is! Map) {
             continue;
           }
-          if (seenProductIds.add(product.id)) {
-            products.add(product);
+
+          try {
+            final product = Product.fromJson(
+              Map<String, dynamic>.from(productData),
+            );
+            if ((blockedUsers?.contains(product.userId) ?? false) ||
+                (deletedListings?.contains(product.id) ?? false)) {
+              continue;
+            }
+            if (seenProductIds.add(product.id)) {
+              products.add(product);
+            }
+          } catch (_) {
+            continue;
           }
-        } catch (_) {
-          continue;
         }
-      }
+
+        final meta = response['meta'];
+        if (meta is! Map || meta['hasMore'] != true) break;
+        final next = meta['nextCursor'];
+        if (next is! String || next.trim().isEmpty || !seenCursors.add(next)) {
+          return Result.failure(_loadFailureMessage);
+        }
+        cursor = next;
+      } while (true);
 
       return Result.success(products);
     } catch (_) {

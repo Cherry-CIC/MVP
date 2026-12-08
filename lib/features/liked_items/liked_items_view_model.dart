@@ -79,6 +79,7 @@ class LikedItemsViewModel extends ChangeNotifier {
   Future<void> loadLikedProducts() async {
     if (_disposed) return;
     final request = ++_requestSequence;
+    final read = productViewModel.beginProductRead();
     final accountStateVersion = productViewModel.accountStateVersion;
     _accountStateVersion = accountStateVersion;
     _status = LikedItemsStatus.loading;
@@ -105,11 +106,8 @@ class LikedItemsViewModel extends ChangeNotifier {
       return;
     }
 
-    _products = _mergeProducts(
-      result.value ?? const [],
-      productViewModel.cachedLikedProducts,
-    );
-    productViewModel.cacheLikedProducts(_products);
+    productViewModel.cacheLikedProducts(result.value ?? const [], read: read, replace: true);
+    _products = List.unmodifiable(productViewModel.cachedLikedProducts.where((p) => !_isHidden(p)));
     _status = _products.isEmpty ? LikedItemsStatus.empty : LikedItemsStatus.loaded;
     notifyListeners();
   }
@@ -286,23 +284,6 @@ class LikedItemsViewModel extends ChangeNotifier {
     }
     final normalizedName = DiscoverRepository.normalizeCharityName(charity.name);
     return normalizedName.isNotEmpty ? normalizedName : charity.id.trim();
-  }
-
-  List<Product> _mergeProducts(
-    List<Product> primaryProducts,
-    List<Product> cachedProducts,
-  ) {
-    final products = <Product>[];
-    final seenProductIds = <String>{};
-
-    for (final product in [...primaryProducts, ...cachedProducts]) {
-      if (_isHidden(product) || product.id.trim().isEmpty || !seenProductIds.add(product.id)) {
-        continue;
-      }
-      products.add(product);
-    }
-
-    return List.unmodifiable(products);
   }
 
   bool _isDeleted(String id) => deletedListings?.contains(id) == true || productViewModel.isProductDeleted(id);

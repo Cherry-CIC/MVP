@@ -91,7 +91,7 @@ void main() {
     final model = HomeViewModel(
       homeRepository: repository,
       deletedListings: deletedListings,
-      onProductsLoaded: (products) => reconciled.addAll(products.map((product) => product.id)),
+      beginProductLoad: () => (products) => reconciled.addAll(products.map((product) => product.id)),
     );
     addTearDown(model.dispose);
     final loading = model.fetchProducts();

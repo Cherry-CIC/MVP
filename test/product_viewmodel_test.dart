@@ -74,8 +74,10 @@ void main() {
 
       expect(viewModel.getLikesCount(originalHomeProduct), 0);
 
+      final olderFeed = viewModel.beginProductCountRefresh();
       final liked = await viewModel.setProductLiked(originalHomeProduct, true);
 
+      olderFeed([originalHomeProduct]);
       expect(liked.value, isTrue);
       expect(viewModel.isProductLiked(originalHomeProduct.id), isTrue);
       expect(viewModel.getLikesCount(originalHomeProduct), 1);
@@ -87,7 +89,7 @@ void main() {
       expect(viewModel.getLikesCount(originalHomeProduct), 2);
 
       final refreshedHomeProduct = _product(likes: 1);
-      viewModel.reconcileProductCounts([refreshedHomeProduct]);
+      viewModel.beginProductCountRefresh()([refreshedHomeProduct]);
 
       expect(viewModel.getLikesCount(refreshedHomeProduct), 1);
 
@@ -101,7 +103,7 @@ void main() {
       expect(viewModel.getLikesCount(refreshedHomeProduct), 0);
 
       final unlikedApiProduct = _product(likes: 0);
-      viewModel.reconcileProductCounts([unlikedApiProduct]);
+      viewModel.beginProductCountRefresh()([unlikedApiProduct]);
 
       expect(viewModel.getLikesCount(unlikedApiProduct), 0);
     },
@@ -274,7 +276,7 @@ void main() {
     expect(notificationCount, 0);
   });
 
-  test('failed hydration clears stale user-specific liked state', () async {
+  test('failed refresh preserves the current account’s confirmed heart and count', () async {
     final product = _product(likes: 1);
     final viewModel = ProductViewModel(
       productRepository: _LikeUpdateRepository(
@@ -288,8 +290,8 @@ void main() {
     final result = await viewModel.hydrateLikedProducts();
 
     expect(result.isSuccess, isFalse);
-    expect(viewModel.isProductLiked(product.id), isFalse);
-    expect(viewModel.cachedLikedProducts, isEmpty);
+    expect(viewModel.isProductLiked(product.id), isTrue);
+    expect(viewModel.cachedLikedProducts, [product]);
     expect(viewModel.getLikesCount(product), 1);
   });
 

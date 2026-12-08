@@ -9,6 +9,7 @@ import 'package:flutter_test/flutter_test.dart';
 class _RecordingApiService implements ApiService {
   _RecordingApiService({
     this.getValue,
+    this.getPages,
     this.getError,
     this.getException,
     this.postValue,
@@ -16,6 +17,8 @@ class _RecordingApiService implements ApiService {
   });
 
   final dynamic getValue;
+  final List<dynamic>? getPages;
+  int pageIndex = 0;
   final String? getError;
   final Object? getException;
   final dynamic postValue;
@@ -40,7 +43,7 @@ class _RecordingApiService implements ApiService {
     if (getError != null) {
       return Result.failure(getError);
     }
-    return Result.success(getValue as T);
+    return Result.success((getPages == null ? getValue : getPages![pageIndex++]) as T);
   }
 
   @override
@@ -296,7 +299,7 @@ void main() {
       expect(result.value, isEmpty);
     });
 
-    test('returns an empty list for a success response without products', () async {
+    test('rejects an incomplete liked-products response', () async {
       final repository = ProductRepository(
         _RecordingApiService(
           getValue: {
@@ -308,8 +311,30 @@ void main() {
 
       final result = await repository.fetchLikedProducts();
 
-      expect(result.isSuccess, isTrue);
-      expect(result.value, isEmpty);
+      expect(result.isSuccess, isFalse);
+    });
+
+    test('loads later pages before reporting the complete set of liked listings', () async {
+      final api = _RecordingApiService(getPages: [
+        {
+          'data': {'products': [_productJson(id: 'first')]},
+          'meta': {'hasMore': true, 'nextCursor': 'next'},
+        },
+        {'data': {'products': [_productJson(id: 'older')]}},
+      ]);
+      final result = await ProductRepository(api).fetchLikedProducts();
+      expect(result.value!.map((p) => p.id), ['first', 'older']);
+      expect(api.lastQueryParameters, {'limit': 50, 'cursor': 'next'});
+    });
+
+    test('rejects a repeated cursor without publishing partial liked state', () async {
+      final api = _RecordingApiService(getValue: {
+        'data': {'products': [_productJson(id: 'first')]},
+        'meta': {'hasMore': true, 'nextCursor': 'repeated'},
+      });
+      final result = await ProductRepository(api).fetchLikedProducts();
+      expect(result.isSuccess, isFalse);
+      expect(result.value, isNull);
     });
 
     test('skips malformed and duplicate products without failing the page', () async {
