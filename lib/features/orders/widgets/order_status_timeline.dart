@@ -10,12 +10,17 @@ class OrderStatusTimeline extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final state = order.deliveryState.trim().toLowerCase();
-    final current = _statusIndex(state);
-    const steps = [
+    final isPickupReady = state == 'awaiting_collection' ||
+        (order.pickupStatus.trim().toLowerCase() == 'awaiting_collection' &&
+            state != 'awaiting_confirmation' &&
+            state != 'delivered' &&
+            state != 'confirmed');
+    final current = _statusIndex(state, isPickupReady: isPickupReady);
+    final steps = [
       'Order placed',
       'Preparing shipment',
       'On the way',
-      'Out for delivery',
+      isPickupReady || order.hasCollectionLocation ? 'Ready to collect' : 'Out for delivery',
       'Delivered',
     ];
 
@@ -49,6 +54,11 @@ class OrderStatusTimeline extends StatelessWidget {
                 isLast: index == steps.length - 1,
               );
             }),
+            if (isPickupReady)
+              const Padding(
+                padding: EdgeInsets.only(top: 8),
+                child: Text('Your parcel is waiting at the pickup point. Please collect it before the window ends.'),
+              ),
             if (state == 'awaiting_confirmation')
               const Padding(
                 padding: EdgeInsets.only(top: 8),
@@ -60,9 +70,9 @@ class OrderStatusTimeline extends StatelessWidget {
     );
   }
 
-  int _statusIndex(String state) {
+  int _statusIndex(String state, {bool isPickupReady = false}) {
     if (state == 'confirmed' || state == 'awaiting_confirmation' || state == 'delivered') return 4;
-    if (state == 'out_for_delivery') return 3;
+    if (isPickupReady || state == 'awaiting_collection' || state == 'out_for_delivery') return 3;
     if (state == 'shipped') return 2;
     if (state == 'preparing') return 1;
     return 0;

@@ -5,6 +5,7 @@ import 'package:cherry_mvp/features/orders/orders_view_model.dart';
 import 'package:cherry_mvp/features/orders/widgets/delivery_reminder_dialog.dart';
 import 'package:cherry_mvp/features/orders/widgets/delivery_reminder_host.dart';
 import 'package:cherry_mvp/features/orders/widgets/delivery_timer_bubble.dart';
+import 'package:cherry_mvp/features/orders/widgets/ready_to_collect_dialog.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/semantics.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -335,5 +336,165 @@ void main() {
       },
     })!;
     expect(expiredDelivered.canShowDeliveryReminder(DateTime.now().toUtc()), isFalse);
+  });
+
+  testWidgets('shows 72h Ready to collect reminder, pins Home timer, and hands over to 48h confirmation after pickup', (
+    tester,
+  ) async {
+    var now = DateTime.utc(2026, 11, 10, 12);
+    final collectionDeadline = now.add(const Duration(hours: 72));
+    final collectionOrder = OrderSummary.tryFromOrderJson({
+      'id': 'c1',
+      'productName': 'InPost Jacket',
+      'deliveryState': 'awaiting_collection',
+      'deliveryLabel': 'Ready to collect',
+      'shipment': {
+        'id': 'sc1',
+        'status': 'en_route',
+        'pickupStatus': 'awaiting_collection',
+        'collectionDeadlineAt': collectionDeadline.toIso8601String(),
+        'trackingUrl': 'https://track.example/c1',
+        'pickupPoint': {
+          'name': 'InPost Locker Kings Cross',
+          'addressLine1': '10 Euston Road',
+          'city': 'London',
+          'postalCode': 'N1C 4QP',
+          'country': 'GB',
+        },
+      },
+    })!;
+
+    final repo = _Repository()..orders = [collectionOrder];
+    final openedLinks = <Uri>[];
+
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await tester.pumpWidget(
+      MultiProvider(
+        providers: [
+          Provider<IOrdersRepository>.value(value: repo),
+          ChangeNotifierProvider(create: (_) => OrdersViewModel(repository: repo)),
+        ],
+        child: MaterialApp(
+          theme: ThemeData(platform: TargetPlatform.iOS),
+          home: DeliveryReminderHost(
+            key: const ValueKey('buyer-collection'),
+            userId: 'buyer-collection',
+            now: () => now,
+            openLink: (uri) async {
+              openedLinks.add(uri);
+              return true;
+            },
+            builder: (_, timer) => Scaffold(body: const Text('Home'), floatingActionButton: timer),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.byType(ReadyToCollectDialog), findsOneWidget);
+    expect(find.text('Ready to collect'), findsOneWidget);
+    expect(find.text('Time left: 72:00:00', findRichText: true), findsOneWidget);
+
+    // Tapping Open map launches the platform's preferred map URI (Apple Maps on iOS) and pins the Home pill.
+    await tester.tap(find.text('Open map'));
+    await tester.pumpAndSettle();
+    expect(openedLinks, hasLength(1));
+    expect(openedLinks.single.host, 'maps.apple.com');
+    expect(openedLinks.single.queryParameters['q'], contains('InPost Locker Kings Cross'));
+    expect(timerBubble, findsOneWidget);
+    expect(find.text('left to collect'), findsOneWidget);
+
+    // Tapping the Home timer reopens the collection dialog with elapsed time preserved.
+    now = now.add(const Duration(hours: 4));
+    await tester.tap(timerBubble);
+    await tester.pumpAndSettle();
+    expect(find.byType(ReadyToCollectDialog), findsOneWidget);
+    expect(find.text('Time left: 68:00:00', findRichText: true), findsOneWidget);
+    await tester.tap(find.text('Not yet'));
+    await tester.pumpAndSettle();
+    expect(find.text('left to collect'), findsOneWidget);
+
+    // Once collected, dismissing the 72h pickup reminder does NOT suppress the 48h confirmation reminder.
+    background(tester);
+    final collectedAt = now.add(const Duration(hours: 1));
+    now = collectedAt;
+    repo.orders = [
+      OrderSummary.tryFromOrderJson({
+        'id': 'c1',
+        'productName': 'InPost Jacket',
+        'deliveryState': 'awaiting_confirmation',
+        'deliveryLabel': 'Awaiting your confirmation',
+        'shipment': {
+          'id': 'sc1',
+          'status': 'delivered',
+          'pickupStatus': 'collected',
+          'collectionDeadlineAt': collectionDeadline.toIso8601String(),
+          'collectedAt': collectedAt.toIso8601String(),
+          'deliveredAt': collectedAt.toIso8601String(),
+        },
+      })!,
+    ];
+    await resume(tester);
+    expect(find.byType(DeliveryReminderDialog), findsOneWidget);
+    expect(find.text('Your item has been delivered'), findsOneWidget);
+    await dismissReminder(tester);
+    expect(find.text('left to confirm'), findsOneWidget);
+  });
+
+  testWidgets('Android Open map prefers geo: intent and falls back to Google Maps web if unavailable', (tester) async {
+    final now = DateTime.utc(2026, 11, 10, 12);
+    final collectionOrder = OrderSummary.tryFromOrderJson({
+      'id': 'c2',
+      'productName': 'InPost Jumper',
+      'deliveryState': 'awaiting_collection',
+      'shipment': {
+        'id': 'sc2',
+        'status': 'en_route',
+        'pickupStatus': 'awaiting_collection',
+        'collectionDeadlineAt': now.add(const Duration(hours: 72)).toIso8601String(),
+        'pickupPoint': {
+          'name': 'Locker B',
+          'addressLine1': '10 High Street',
+          'city': 'London',
+          'postalCode': 'SW1A 1AA',
+          'country': 'GB',
+        },
+      },
+    })!;
+    final repo = _Repository()..orders = [collectionOrder];
+    final attempted = <Uri>[];
+
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await tester.pumpWidget(
+      MultiProvider(
+        providers: [
+          Provider<IOrdersRepository>.value(value: repo),
+          ChangeNotifierProvider(create: (_) => OrdersViewModel(repository: repo)),
+        ],
+        child: MaterialApp(
+          theme: ThemeData(platform: TargetPlatform.android),
+          home: DeliveryReminderHost(
+            userId: 'buyer-android',
+            now: () => now,
+            openLink: (uri) async {
+              attempted.add(uri);
+              // Simulate geo: handler absent so web fallback succeeds.
+              return uri.scheme == 'https';
+            },
+            builder: (_, timer) => Scaffold(body: const Text('Home'), floatingActionButton: timer),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Open map'));
+    await tester.pumpAndSettle();
+
+    expect(attempted, hasLength(2));
+    expect(attempted.first.scheme, 'geo');
+    expect(attempted.first.queryParameters['q'], 'Locker B, 10 High Street, London, SW1A 1AA, GB');
+    expect(attempted.last.host, 'www.google.com');
+    expect(find.text('Could not open this link. Please try again.'), findsNothing);
   });
 }

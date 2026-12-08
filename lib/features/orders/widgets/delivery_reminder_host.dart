@@ -1,21 +1,32 @@
 import 'dart:async';
 
+import 'package:cherry_mvp/core/services/push_notification_service.dart';
 import 'package:cherry_mvp/features/orders/models/order_summary.dart';
 import 'package:cherry_mvp/features/orders/orders_page.dart';
 import 'package:cherry_mvp/features/orders/orders_repository.dart';
 import 'package:cherry_mvp/features/orders/orders_view_model.dart';
 import 'package:cherry_mvp/features/orders/widgets/delivery_reminder_dialog.dart';
 import 'package:cherry_mvp/features/orders/widgets/delivery_timer_bubble.dart';
+import 'package:cherry_mvp/features/orders/widgets/ready_to_collect_dialog.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 /// Checks on entry and foregrounding. If another screen is open, wait until
 /// the buyer returns before presenting a modal over their home screen.
 class DeliveryReminderHost extends StatefulWidget {
-  const DeliveryReminderHost({super.key, required this.userId, required this.builder});
+  const DeliveryReminderHost({
+    super.key,
+    required this.userId,
+    required this.builder,
+    this.openLink,
+    this.now = DateTime.now,
+  });
 
   final String userId;
+  final DateTime Function() now;
+  final Future<bool> Function(Uri)? openLink;
   final Widget Function(BuildContext context, Widget? timer) builder;
 
   static void setHomeSelected(BuildContext context, bool isSelected) {
@@ -33,15 +44,27 @@ class _DeliveryReminderHostState extends State<DeliveryReminderHost> with Widget
   Set<String> _dismissed = {};
   final Set<String> _resolved = {};
   late final StreamSubscription<String> _resolutionSubscription;
+  StreamSubscription<dynamic>? _pushSubscription;
+  late final Timer _refreshTimer;
 
   String get _preferenceKey => 'deliveryReminder.${widget.userId}';
 
   bool _homeSelected = true;
   bool _pending = true;
+  bool _fetching = false;
+  bool _queuedWhileFetching = false;
   int _generation = 0;
-  DialogRoute<DeliveryReminderAction>? _dialog;
+  DialogRoute<Object>? _dialog;
+  OrderSummary? _shownOrder;
 
   bool get _canPresent => _homeSelected && ModalRoute.of(context)?.isCurrent == true;
+
+  String _dismissalId(OrderSummary order, [DateTime? at]) {
+    final reference = at ?? widget.now();
+    return order.canShowCollectionReminder
+        ? 'collection:${order.id}:${order.collectionDeadline!.isAfter(reference) ? 'ready' : 'expired'}'
+        : order.id;
+  }
 
   @override
   void initState() {
@@ -49,6 +72,26 @@ class _DeliveryReminderHostState extends State<DeliveryReminderHost> with Widget
     WidgetsBinding.instance.addObserver(this);
     _resolutionSubscription = context.read<OrdersViewModel>().resolvedOrders.listen((id) {
       if (mounted) setState(() => _resolved.add(id));
+    });
+    PushNotificationService? pushService;
+    try {
+      pushService = context.read<PushNotificationService?>();
+    } on ProviderNotFoundException {
+      pushService = null;
+    }
+    _pushSubscription = pushService?.foregroundMessages.listen((_) {
+      if (!mounted) return;
+      _pending = true;
+      if (_canPresent || _dialog?.isCurrent == true) {
+        _pending = false;
+        _check(++_generation);
+      }
+    });
+    _refreshTimer = Timer.periodic(const Duration(minutes: 1), (_) {
+      if (WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed &&
+          (_canPresent || _dialog?.isCurrent == true)) {
+        _check(++_generation);
+      }
     });
   }
 
@@ -93,61 +136,156 @@ class _DeliveryReminderHostState extends State<DeliveryReminderHost> with Widget
   }
 
   Future<void> _check(int generation) async {
-    final result = await context.read<IOrdersRepository>().fetchOrders(deliveryRemindersOnly: true);
-    if (!mounted || generation != _generation) return;
-    if (!result.isSuccess) {
+    if (_fetching) {
       _pending = true;
+      _queuedWhileFetching = true;
       return;
     }
-    final prefs = await SharedPreferences.getInstance();
-    if (!mounted || generation != _generation) return;
-    if (!_canPresent) {
-      _pending = true;
-      return;
-    }
+    _fetching = true;
+    try {
+      final result = await context.read<IOrdersRepository>().fetchOrders(deliveryRemindersOnly: true);
+      if (!mounted || generation != _generation) return;
+      if (!result.isSuccess) {
+        _pending = true;
+        return;
+      }
+      final prefs = await SharedPreferences.getInstance();
+      if (!mounted || generation != _generation) return;
+      if (!_canPresent && _dialog?.isCurrent != true) {
+        _pending = true;
+        return;
+      }
 
-    final now = DateTime.now();
-    final eligible =
-        (result.value ?? const <OrderSummary>[])
-            .where((order) => order.canShowDeliveryReminder(now) && !_resolved.contains(order.id))
-            .toList()
-          ..sort((a, b) => a.confirmationDeadline!.compareTo(b.confirmationDeadline!));
-    final saved = prefs.getStringList(_preferenceKey) ?? const <String>[];
-    final activeIds = eligible.map((order) => order.id).toSet();
-    setState(() {
-      _eligible = eligible;
-      _dismissed = saved.where(activeIds.contains).toSet();
-    });
-    final unseen = eligible.where((order) => !_dismissed.contains(order.id)).firstOrNull;
-    if (unseen != null) await _showReminder(unseen);
+      final now = widget.now();
+      final eligible =
+          (result.value ?? const <OrderSummary>[])
+              .where((order) => order.canShowAnyReminder(now) && !_resolved.contains(order.id))
+              .toList()
+            ..sort((a, b) {
+              final deadlineOrder = a.reminderDeadline!.compareTo(b.reminderDeadline!);
+              return deadlineOrder != 0 ? deadlineOrder : a.id.compareTo(b.id);
+            });
+      final saved = prefs.getStringList(_preferenceKey) ?? const <String>[];
+      setState(() {
+        _eligible = eligible;
+        _dismissed = saved.toSet();
+      });
+
+      final shown = _shownOrder;
+      if (_dialog != null && shown != null) {
+        final latest = eligible.where((order) => order.id == shown.id).firstOrNull;
+        if (latest == null ||
+            latest.canShowCollectionReminder != shown.canShowCollectionReminder ||
+            latest.deliveryState != shown.deliveryState ||
+            latest.reminderDeadline != shown.reminderDeadline ||
+            latest.collectionLocationQuery != shown.collectionLocationQuery ||
+            latest.trackingUri != shown.trackingUri) {
+          _pending = true;
+          _queuedWhileFetching = true;
+          _dialog!.navigator?.removeRoute(_dialog!, DeliveryReminderAction.interrupted);
+        }
+        return;
+      }
+
+      final unseen = eligible.where((order) => !_dismissed.contains(_dismissalId(order, now))).firstOrNull;
+      if (unseen != null) {
+        unawaited(_showReminder(unseen));
+      }
+    } finally {
+      _fetching = false;
+      final retryQueued = _queuedWhileFetching;
+      _queuedWhileFetching = false;
+      if (mounted && retryQueued && _pending && _dialog == null && _canPresent) _scheduleCheck();
+    }
+  }
+
+  Future<bool> _launchExternalUri(Uri uri) async {
+    try {
+      return await (widget.openLink?.call(uri) ?? launchUrl(uri, mode: LaunchMode.externalApplication));
+    } catch (_) {
+      return false;
+    }
+  }
+
+  Future<bool> _openPreferredLockerMap(OrderSummary order, TargetPlatform platform) async {
+    final primary = order.preferredCollectionMapUri(platform);
+    if (primary != null && await _launchExternalUri(primary)) {
+      return true;
+    }
+    final fallback = order.collectionMapFallbackUri;
+    if (fallback != null && fallback != primary && await _launchExternalUri(fallback)) {
+      return true;
+    }
+    return false;
   }
 
   Future<void> _showReminder(OrderSummary order) async {
-    if (_dialog != null ||
-        !_canPresent ||
-        _resolved.contains(order.id) ||
-        !order.canShowDeliveryReminder(DateTime.now())) {
+    final latest = _eligible.where((candidate) => candidate.id == order.id).firstOrNull;
+    if (latest == null || latest.canShowCollectionReminder != order.canShowCollectionReminder) return;
+    order = latest;
+
+    final openTime = widget.now();
+    if (_dialog != null || !_canPresent || _resolved.contains(order.id) || !order.canShowAnyReminder(openTime)) {
       return;
     }
-    final route = DialogRoute<DeliveryReminderAction>(
+
+    final isCollection = order.canShowCollectionReminder;
+    final dismissalId = _dismissalId(order, openTime);
+    final route = DialogRoute<Object>(
       context: context,
-      builder: (_) => DeliveryReminderDialog(order: order),
+      builder: (_) => isCollection
+          ? ReadyToCollectDialog(
+              order: order,
+              collectionDeadline: order.collectionDeadline!,
+              now: widget.now,
+              canOpenMap: order.hasCollectionLocation,
+              canTrackParcel: order.trackingUri != null,
+            )
+          : DeliveryReminderDialog(order: order),
     );
-    setState(() => _dialog = route);
+    setState(() {
+      _dialog = route;
+      _shownOrder = order;
+    });
     final action = await Navigator.of(context).push(route);
     if (!mounted) return;
-    final remember = action != DeliveryReminderAction.interrupted && !_dismissed.contains(order.id);
+    final remember = action != DeliveryReminderAction.interrupted && !_dismissed.contains(dismissalId);
     setState(() {
       _dialog = null;
-      if (remember) _dismissed.add(order.id);
+      _shownOrder = null;
+      if (remember) _dismissed.add(dismissalId);
     });
-    if (action == DeliveryReminderAction.interrupted) return;
+    if (action == DeliveryReminderAction.interrupted) {
+      if (_pending) _scheduleCheck();
+      return;
+    }
     if (remember) {
       final prefs = await SharedPreferences.getInstance();
       if (!mounted) return;
       await prefs.setStringList(_preferenceKey, _dismissed.toList());
     }
-    if (!mounted || !_canPresent || !order.canShowDeliveryReminder(DateTime.now())) return;
+    if (!mounted || !_canPresent || !order.canShowAnyReminder(widget.now())) return;
+
+    if (isCollection) {
+      bool? opened;
+      if (action == ReadyToCollectAction.openMap) {
+        if (!order.collectionDeadline!.isAfter(widget.now())) return;
+        opened = await _openPreferredLockerMap(order, Theme.of(context).platform);
+      } else if (action == ReadyToCollectAction.trackParcel && order.trackingUri != null) {
+        opened = await _launchExternalUri(order.trackingUri!);
+      }
+
+      if (opened == false && mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: const Text('Could not open this link. Please try again.'),
+            action: SnackBarAction(label: 'Try again', onPressed: () => _showReminder(order)),
+          ),
+        );
+      }
+      return;
+    }
+
     final orders = context.read<OrdersViewModel>();
     if (action == DeliveryReminderAction.view) {
       await OrderActions.viewItem(context, order, orders);
@@ -158,7 +296,9 @@ class _DeliveryReminderHostState extends State<DeliveryReminderHost> with Widget
 
   @override
   void dispose() {
+    _pushSubscription?.cancel();
     _resolutionSubscription.cancel();
+    _refreshTimer.cancel();
     WidgetsBinding.instance.removeObserver(this);
     final dialog = _dialog;
     if (dialog != null) {
@@ -171,11 +311,14 @@ class _DeliveryReminderHostState extends State<DeliveryReminderHost> with Widget
 
   @override
   Widget build(BuildContext context) {
-    final now = DateTime.now();
+    final now = widget.now();
     final order = _eligible
         .where(
           (order) =>
-              _dismissed.contains(order.id) && !_resolved.contains(order.id) && order.canShowDeliveryReminder(now),
+              _dismissed.contains(_dismissalId(order, now)) &&
+              !_resolved.contains(order.id) &&
+              order.canShowAnyReminder(now) &&
+              order.reminderDeadline!.isAfter(now),
         )
         .firstOrNull;
 
@@ -185,9 +328,22 @@ class _DeliveryReminderHostState extends State<DeliveryReminderHost> with Widget
           ? null
           : DeliveryTimerBubble(
               key: const ValueKey('delivery-timer-bubble'),
-              deadline: order.confirmationDeadline!,
+              deadline: order.reminderDeadline!,
+              now: widget.now,
+              purpose: order.canShowCollectionReminder
+                  ? DeliveryTimerPurpose.collection
+                  : DeliveryTimerPurpose.confirmation,
               onTap: () => _showReminder(order),
-              onExpired: () => setState(() => _eligible.removeWhere((item) => item.id == order.id)),
+              onExpired: () {
+                setState(() {
+                  if (!order.canShowCollectionReminder) {
+                    _eligible.removeWhere((item) => item.id == order.id);
+                  }
+                  _pending = true;
+                });
+                // Refresh before choosing an expired notice or the next stage.
+                _scheduleCheck();
+              },
             ),
     );
   }
