@@ -167,7 +167,7 @@ class _ProductRepositoryStub extends ProductRepository {
   }
 
   @override
-  Future<Result<List<Product>>> fetchLikedProducts() async {
+  Future<Result<List<Product>>> fetchLikedProducts({LikedProductsPageListener? onConfirmedPage}) async {
     if (pendingRead != null) return pendingRead!.future;
     return Result.success(
       liked

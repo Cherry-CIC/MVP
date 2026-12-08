@@ -51,7 +51,7 @@ class _ProductRepository extends ProductRepository {
   final unlikeResponse = Completer<Result<ProductLikeUpdate>>();
 
   @override
-  Future<Result<List<Product>>> fetchLikedProducts() => responses.removeAt(0);
+  Future<Result<List<Product>>> fetchLikedProducts({LikedProductsPageListener? onConfirmedPage}) => responses.removeAt(0);
 
   @override
   Future<Result<ProductLikeUpdate>> likeProduct(Product product) => likeResponse.future;

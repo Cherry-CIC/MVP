@@ -26,7 +26,7 @@ class _LikeUpdateRepository extends ProductRepository {
   int fetchLikedProductsCount = 0;
 
   @override
-  Future<Result<List<Product>>> fetchLikedProducts() async {
+  Future<Result<List<Product>>> fetchLikedProducts({LikedProductsPageListener? onConfirmedPage}) async {
     fetchLikedProductsCount++;
     if (fetchLikedProductsCount <= likedProductsCompleters.length) {
       return likedProductsCompleters[fetchLikedProductsCount - 1].future;

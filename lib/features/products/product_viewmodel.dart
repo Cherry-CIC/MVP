@@ -341,7 +341,13 @@ class ProductViewModel extends ChangeNotifier {
       final read = beginProductRead();
 
       final blockedHydration = blockedUsers?.ensureHydrated();
-      final result = await productRepository.fetchLikedProducts();
+      final result = await productRepository.fetchLikedProducts(
+        onConfirmedPage: (products) {
+          if (products.isNotEmpty && isAccountStateCurrent(accountStateVersion)) {
+            cacheLikedProducts(products, read: read);
+          }
+        },
+      );
       if (blockedHydration != null) {
         await blockedHydration;
       }

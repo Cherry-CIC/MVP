@@ -59,7 +59,7 @@ class _FakeProductRepository extends ProductRepository {
   }
 
   @override
-  Future<Result<List<Product>>> fetchLikedProducts() async {
+  Future<Result<List<Product>>> fetchLikedProducts({LikedProductsPageListener? onConfirmedPage}) async {
     return fetchCompleter?.future ??
         fetchResult ??
         Result.success(const <Product>[]);

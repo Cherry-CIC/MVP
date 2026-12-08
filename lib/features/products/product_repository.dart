@@ -6,6 +6,8 @@ import 'package:cherry_mvp/features/charity_page/charity_model.dart';
 import 'package:cherry_mvp/features/products/blocked_users.dart';
 import 'package:cherry_mvp/features/products/deleted_listings.dart';
 
+typedef LikedProductsPageListener = void Function(List<Product> products);
+
 final class ProductLikeUpdate {
   const ProductLikeUpdate({required this.liked, required this.likes});
 
@@ -197,11 +199,10 @@ class ProductRepository {
     }
   }
 
-  Future<Result<List<Product>>> fetchLikedProducts() async {
+  Future<Result<List<Product>>> fetchLikedProducts({LikedProductsPageListener? onConfirmedPage}) async {
     try {
       final blockedHydration = blockedUsers?.ensureHydrated();
       final products = <Product>[];
-      final seenProductIds = <String>{};
       final seenCursors = <String>{};
       String? cursor;
       do {
@@ -220,38 +221,47 @@ class ProductRepository {
           return Result.failure(_loadFailureMessage);
         }
 
+        final page = <Product>[];
         for (final productData in productList) {
-          if (productData is! Map) {
-            continue;
-          }
-
+          if (productData is! Map) continue;
           try {
-            final product = _parseProduct(productData);
-            if ((blockedUsers?.contains(product.userId) ?? false) ||
-                (deletedListings?.contains(product.id) ?? false)) {
-              continue;
-            }
-            if (seenProductIds.add(product.id)) {
-              products.add(product);
-            }
+            page.add(_parseProduct(productData));
           } catch (_) {
             continue;
           }
         }
 
+        products.addAll(page);
         final meta = response['meta'];
-        if (meta is! Map || meta['hasMore'] != true) break;
+        if (meta == null) break; // Older responses contain a single page.
+        if (meta is! Map || meta['hasMore'] is! bool) return Result.failure(_loadFailureMessage);
         final next = meta['nextCursor'];
+        if (meta['hasMore'] == false) {
+          if (next != null) return Result.failure(_loadFailureMessage);
+          break;
+        }
         if (next is! String || next.trim().isEmpty || !seenCursors.add(next)) {
           return Result.failure(_loadFailureMessage);
         }
+        onConfirmedPage?.call(_visibleLikedProducts(page));
         cursor = next;
       } while (true);
 
-      return Result.success(products);
+      return Result.success(_visibleLikedProducts(products));
     } catch (_) {
       return Result.failure(_loadFailureMessage);
     }
+  }
+
+  List<Product> _visibleLikedProducts(Iterable<Product> products) {
+    final seen = <String>{};
+    return [
+      for (final product in products)
+        if (blockedUsers?.contains(product.userId) != true &&
+            deletedListings?.contains(product.id) != true &&
+            seen.add(product.id))
+          product,
+    ];
   }
 
   Future<Result<ProductLikeUpdate>> _setProductLiked(
