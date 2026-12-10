@@ -18,7 +18,6 @@ import 'package:cherry_mvp/core/router/nav_routes.dart';
 import 'package:cherry_mvp/core/utils/donor_discount_state_store.dart';
 import 'package:cherry_mvp/core/utils/result.dart';
 import 'package:cherry_mvp/features/checkout/checkout_view_model.dart';
-import 'package:cherry_mvp/features/products/product_repository.dart';
 import 'package:cherry_mvp/features/products/product_viewmodel.dart';
 import 'package:cherry_mvp/features/products/edit_listing/edit_listing_page.dart';
 import 'package:cherry_mvp/features/products/edit_listing/edit_listing_repository.dart';
@@ -90,21 +89,36 @@ class _ProductPageState extends State<ProductPage> {
     }
   }
 
+  Future<Result<Product>> _fetchProductDetails(String productId) async {
+    final model = context.read<ProductViewModel>();
+    final reconcileCounts = model.beginProductCountRefresh();
+    final generation = _productGeneration;
+    final result = await model.productRepository.fetchProduct(productId);
+    final product = result.value;
+    if (mounted &&
+        generation == _productGeneration &&
+        result.isSuccess &&
+        product != null &&
+        product.id == productId &&
+        !model.isProductHidden(product)) {
+      reconcileCounts([product]);
+    }
+    return result;
+  }
+
   void _loadProduct() {
     final productId = widget.productId;
     _requestedProductId = productId;
     _hydratedDetailsRequestId = null;
     _hydratedProduct = null;
     _hydratedListingUnavailable = false;
-    final productRepository = context.read<ProductViewModel>().productRepository;
     if (productId != null) {
-      _productLoad = productRepository.fetchProduct(productId);
+      _productLoad = _fetchProductDetails(productId);
       return;
     }
     _productLoad = null;
     _hydrateProductDetailsIfNeeded(
       widget.product ?? _initialSelectedProduct,
-      productRepository: productRepository,
       deletedListings: context.read<DeletedListings?>(),
       blockedUsers: context.read<BlockedUsers?>(),
     );
@@ -112,7 +126,6 @@ class _ProductPageState extends State<ProductPage> {
 
   void _hydrateProductDetailsIfNeeded(
     Product? product, {
-    required ProductRepository productRepository,
     required DeletedListings? deletedListings,
     required BlockedUsers? blockedUsers,
   }) {
@@ -132,15 +145,14 @@ class _ProductPageState extends State<ProductPage> {
     }
     _hydratedDetailsRequestId = requestedId;
     final generation = _productGeneration;
-    unawaited(_runDetailHydration(productRepository, requestedId, generation));
+    unawaited(_runDetailHydration(requestedId, generation));
   }
 
   Future<void> _runDetailHydration(
-    ProductRepository productRepository,
     String requestedId,
     int generation,
   ) async {
-    final result = await productRepository.fetchProduct(requestedId);
+    final result = await _fetchProductDetails(requestedId);
     if (!mounted ||
         generation != _productGeneration ||
         _hydratedDetailsRequestId != requestedId) {
@@ -165,7 +177,6 @@ class _ProductPageState extends State<ProductPage> {
     if (_productLoad == null) {
       _hydrateProductDetailsIfNeeded(
         baseFallbackProduct,
-        productRepository: productViewModel.productRepository,
         deletedListings: deleted,
         blockedUsers: blockedUsers,
       );
@@ -455,7 +466,8 @@ class _ProductPageState extends State<ProductPage> {
       _hydratedDetailsRequestId = null;
       _hydratedProduct = null;
       _hydratedListingUnavailable = false;
-      _productLoad = context.read<ProductViewModel>().productRepository.fetchProduct(productId);
+      _productGeneration++;
+      _productLoad = _fetchProductDetails(productId);
     });
   }
 

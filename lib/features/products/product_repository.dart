@@ -6,6 +6,8 @@ import 'package:cherry_mvp/features/charity_page/charity_model.dart';
 import 'package:cherry_mvp/features/products/blocked_users.dart';
 import 'package:cherry_mvp/features/products/deleted_listings.dart';
 
+typedef LikedProductsPageListener = void Function(List<Product> products);
+
 final class ProductLikeUpdate {
   const ProductLikeUpdate({required this.liked, required this.likes});
 
@@ -81,10 +83,7 @@ class ProductRepository {
         return Result.failure(failureMessage);
       }
 
-      final json = Map<String, dynamic>.from(productData);
-      // The API permits listings without a description.
-      json['description'] ??= '';
-      final product = Product.fromJson(json);
+      final product = _parseProduct(productData);
       // Ownership must be known before the detail page can offer buyer actions.
       if (product.id != productId || (product.userId?.trim().isEmpty ?? true)) {
         return Result.failure(failureMessage);
@@ -200,61 +199,69 @@ class ProductRepository {
     }
   }
 
-  Future<Result<List<Product>>> fetchLikedProducts() async {
+  Future<Result<List<Product>>> fetchLikedProducts({LikedProductsPageListener? onConfirmedPage}) async {
     try {
       final blockedHydration = blockedUsers?.ensureHydrated();
-      final result = await _apiService.get<dynamic>(
-        ApiEndpoints.likedProducts,
-        queryParameters: const {'limit': _likedProductsPageLimit},
-      );
-      if (blockedHydration != null) {
-        await blockedHydration;
-      }
-      if (blockedUsers != null && !blockedUsers!.isAuthoritative) {
-        return Result.failure(_loadFailureMessage);
-      }
-      if (!result.isSuccess) {
-        return Result.failure(result.error ?? _loadFailureMessage);
-      }
-
-      final response = result.value;
-      if (_isUnsuccessfulResponse(response)) {
-        return Result.failure(_loadFailureMessage);
-      }
-
-      final productList = _extractProductList(response);
-      if (productList == null) {
-        return Result.success(const <Product>[]);
-      }
-
       final products = <Product>[];
-      final seenProductIds = <String>{};
-
-      for (final productData in productList) {
-        if (productData is! Map) {
-          continue;
+      final seenCursors = <String>{};
+      String? cursor;
+      do {
+        final result = await _apiService.get<dynamic>(
+          ApiEndpoints.likedProducts,
+          queryParameters: {'limit': _likedProductsPageLimit, 'cursor': ?cursor},
+        );
+        if (blockedHydration != null) await blockedHydration;
+        if (blockedUsers != null && !blockedUsers!.isAuthoritative) {
+          return Result.failure(_loadFailureMessage);
+        }
+        if (!result.isSuccess) return Result.failure(result.error ?? _loadFailureMessage);
+        final response = result.value;
+        final productList = _extractProductList(response);
+        if (_isUnsuccessfulResponse(response) || productList == null) {
+          return Result.failure(_loadFailureMessage);
         }
 
-        try {
-          final product = Product.fromJson(
-            Map<String, dynamic>.from(productData),
-          );
-          if ((blockedUsers?.contains(product.userId) ?? false) ||
-              (deletedListings?.contains(product.id) ?? false)) {
+        final page = <Product>[];
+        for (final productData in productList) {
+          if (productData is! Map) continue;
+          try {
+            page.add(_parseProduct(productData));
+          } catch (_) {
             continue;
           }
-          if (seenProductIds.add(product.id)) {
-            products.add(product);
-          }
-        } catch (_) {
-          continue;
         }
-      }
 
-      return Result.success(products);
+        products.addAll(page);
+        final meta = response['meta'];
+        if (meta == null) break; // Older responses contain a single page.
+        if (meta is! Map || meta['hasMore'] is! bool) return Result.failure(_loadFailureMessage);
+        final next = meta['nextCursor'];
+        if (meta['hasMore'] == false) {
+          if (next != null) return Result.failure(_loadFailureMessage);
+          break;
+        }
+        if (next is! String || next.trim().isEmpty || !seenCursors.add(next)) {
+          return Result.failure(_loadFailureMessage);
+        }
+        onConfirmedPage?.call(_visibleLikedProducts(page));
+        cursor = next;
+      } while (true);
+
+      return Result.success(_visibleLikedProducts(products));
     } catch (_) {
       return Result.failure(_loadFailureMessage);
     }
+  }
+
+  List<Product> _visibleLikedProducts(Iterable<Product> products) {
+    final seen = <String>{};
+    return [
+      for (final product in products)
+        if (blockedUsers?.contains(product.userId) != true &&
+            deletedListings?.contains(product.id) != true &&
+            seen.add(product.id))
+          product,
+    ];
   }
 
   Future<Result<ProductLikeUpdate>> _setProductLiked(
@@ -422,6 +429,13 @@ class ProductRepository {
 
   bool _isUnsuccessfulResponse(dynamic response) {
     return response is Map && response['success'] == false;
+  }
+
+  Product _parseProduct(Map<dynamic, dynamic> productData) {
+    final json = Map<String, dynamic>.from(productData);
+    // The API permits listings without a description.
+    json['description'] ??= '';
+    return Product.fromJson(json);
   }
 
   List<dynamic>? _extractProductList(dynamic response) {

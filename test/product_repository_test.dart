@@ -1,14 +1,21 @@
+import 'dart:async';
+
 import 'package:cherry_mvp/core/config/app_images.dart';
 import 'package:cherry_mvp/core/models/product.dart';
 import 'package:cherry_mvp/core/services/network/api_endpoints.dart';
 import 'package:cherry_mvp/core/services/network/api_service.dart';
 import 'package:cherry_mvp/core/utils/result.dart';
+import 'package:cherry_mvp/core/router/nav_provider.dart';
+import 'package:cherry_mvp/features/products/blocked_users.dart';
 import 'package:cherry_mvp/features/products/product_repository.dart';
+import 'package:cherry_mvp/features/products/product_viewmodel.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 class _RecordingApiService implements ApiService {
   _RecordingApiService({
     this.getValue,
+    this.getPages,
+    this.onGet,
     this.getError,
     this.getException,
     this.postValue,
@@ -16,6 +23,9 @@ class _RecordingApiService implements ApiService {
   });
 
   final dynamic getValue;
+  final List<dynamic>? getPages;
+  final void Function(Map<String, dynamic>?)? onGet;
+  int pageIndex = 0;
   final String? getError;
   final Object? getException;
   final dynamic postValue;
@@ -40,7 +50,9 @@ class _RecordingApiService implements ApiService {
     if (getError != null) {
       return Result.failure(getError);
     }
-    return Result.success(getValue as T);
+    onGet?.call(queryParameters);
+    final value = getPages == null ? getValue : getPages![pageIndex++];
+    return Result.success((await value) as T);
   }
 
   @override
@@ -280,6 +292,26 @@ void main() {
       expect(apiService.lastQueryParameters, {'limit': 50});
     });
 
+    test('keeps liked listings with missing or null descriptions', () async {
+      final api = _RecordingApiService(
+        getValue: {
+          'data': {
+            'products': [
+              _productJson(id: 'missing')..remove('description'),
+              {..._productJson(id: 'null'), 'description': null},
+              _productJson(id: 'described'),
+            ],
+          },
+        },
+      );
+
+      final result = await ProductRepository(api).fetchLikedProducts();
+
+      expect(result.isSuccess, isTrue);
+      expect(result.value!.map((p) => p.id), ['missing', 'null', 'described']);
+      expect(result.value!.map((p) => p.description), ['', '', 'A liked test product']);
+    });
+
     test('returns an empty list for an empty API product list', () async {
       final repository = ProductRepository(
         _RecordingApiService(
@@ -296,7 +328,7 @@ void main() {
       expect(result.value, isEmpty);
     });
 
-    test('returns an empty list for a success response without products', () async {
+    test('rejects an incomplete liked-products response', () async {
       final repository = ProductRepository(
         _RecordingApiService(
           getValue: {
@@ -308,8 +340,134 @@ void main() {
 
       final result = await repository.fetchLikedProducts();
 
-      expect(result.isSuccess, isTrue);
-      expect(result.value, isEmpty);
+      expect(result.isSuccess, isFalse);
+    });
+
+    test('loads later pages before reporting the complete set of liked listings', () async {
+      final api = _RecordingApiService(getPages: [
+        {
+          'data': {'products': [_productJson(id: 'first')]},
+          'meta': {'hasMore': true, 'nextCursor': 'next'},
+        },
+        {'data': {'products': [_productJson(id: 'older')]}},
+      ]);
+      final result = await ProductRepository(api).fetchLikedProducts();
+      expect(result.value!.map((p) => p.id), ['first', 'older']);
+      expect(api.lastQueryParameters, {'limit': 50, 'cursor': 'next'});
+    });
+
+    test('Home retains confirmed hearts after page two fails and can retry a complete read', () async {
+      final firstPage = {
+        'data': {'products': [_productJson(id: 'confirmed')]},
+        'meta': {'hasMore': true, 'nextCursor': 'second'},
+      };
+      final secondRequested = Completer<void>();
+      final secondPage = Completer<dynamic>();
+      final api = _RecordingApiService(
+        getPages: [firstPage, secondPage.future, {'data': {'products': [_productJson(id: 'retry')]}}],
+        onGet: (query) {
+          if (query?['cursor'] == 'second') secondRequested.complete();
+        },
+      );
+      final model = ProductViewModel(productRepository: ProductRepository(api), navigator: NavigationProvider());
+      addTearDown(model.dispose);
+      final read = model.hydrateLikedProducts();
+      await secondRequested.future;
+      expect(model.isProductLiked('confirmed'), isTrue);
+      secondPage.complete({'success': false});
+      expect((await read).isSuccess, isFalse);
+      expect(model.isProductLiked('confirmed'), isTrue);
+      expect((await model.hydrateLikedProducts()).isSuccess, isTrue);
+      expect(model.isProductLiked('retry'), isTrue);
+      expect(model.isProductLiked('confirmed'), isFalse);
+    });
+
+    test('partial results from the previous account never restore its likes', () async {
+      var buyer = 'first-buyer';
+      final firstPage = Completer<dynamic>();
+      final secondRequested = Completer<void>();
+      final secondPage = Completer<dynamic>();
+      final api = _RecordingApiService(
+        getPages: [firstPage.future, secondPage.future],
+        onGet: (query) {
+          if (query?['cursor'] == 'second') secondRequested.complete();
+        },
+      );
+      final model = ProductViewModel(
+        productRepository: ProductRepository(api),
+        navigator: NavigationProvider(),
+        currentUserIdProvider: () => buyer,
+      );
+      addTearDown(model.dispose);
+      final read = model.hydrateLikedProducts();
+      buyer = 'second-buyer';
+      firstPage.complete({
+        'data': {'products': [_productJson(id: 'private-like')]},
+        'meta': {'hasMore': true, 'nextCursor': 'second'},
+      });
+      await secondRequested.future;
+      expect(model.isProductLiked('private-like'), isFalse);
+      secondPage.complete({'data': {'products': []}});
+      expect((await read).isSuccess, isFalse);
+      expect(model.isProductLiked('private-like'), isFalse);
+    });
+
+    test('contradictory terminal metadata cannot clear confirmed hearts', () async {
+      final api = _RecordingApiService(getPages: [
+        {'data': {'products': [_productJson(id: 'known')]}},
+        {
+          'data': {'products': []},
+          'meta': {'hasMore': false, 'nextCursor': 'another-page'},
+        },
+      ]);
+      final model = ProductViewModel(productRepository: ProductRepository(api), navigator: NavigationProvider());
+      addTearDown(model.dispose);
+      expect((await model.hydrateLikedProducts()).isSuccess, isTrue);
+      expect((await model.hydrateLikedProducts()).isSuccess, isFalse);
+      expect(model.isProductLiked('known'), isTrue);
+    });
+
+    test('partial and complete results use the block list at the time they are published', () async {
+      var blockedIds = {'seller-a'};
+      final blocked = BlockedUsers(fetchBlockedUsers: () async => Result.success(blockedIds));
+      addTearDown(blocked.dispose);
+      final secondRequested = Completer<void>();
+      final secondPage = Completer<dynamic>();
+      final api = _RecordingApiService(
+        getPages: [
+          {
+            'data': {'products': [
+              {..._productJson(id: 'a'), 'user_id': 'seller-a'},
+              {..._productJson(id: 'b'), 'user_id': 'seller-b'},
+            ]},
+            'meta': {'hasMore': true, 'nextCursor': 'second'},
+          },
+          secondPage.future,
+        ],
+        onGet: (query) {
+          if (query?['cursor'] == 'second') secondRequested.complete();
+        },
+      );
+      final partialIds = <String>[];
+      final read = ProductRepository(api, blockedUsers: blocked).fetchLikedProducts(
+        onConfirmedPage: (page) => partialIds.addAll(page.map((product) => product.id)),
+      );
+      await secondRequested.future;
+      expect(partialIds, ['b']);
+      blockedIds = {'seller-b'};
+      await blocked.ensureHydrated(forceRefresh: true);
+      secondPage.complete({'data': {'products': []}});
+      expect((await read).value!.map((product) => product.id), ['a']);
+    });
+
+    test('rejects a repeated cursor without publishing partial liked state', () async {
+      final api = _RecordingApiService(getValue: {
+        'data': {'products': [_productJson(id: 'first')]},
+        'meta': {'hasMore': true, 'nextCursor': 'repeated'},
+      });
+      final result = await ProductRepository(api).fetchLikedProducts();
+      expect(result.isSuccess, isFalse);
+      expect(result.value, isNull);
     });
 
     test('skips malformed and duplicate products without failing the page', () async {

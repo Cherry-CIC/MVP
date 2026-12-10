@@ -19,6 +19,17 @@ class ProductViewModel extends ChangeNotifier {
   final Map<String, int> _likeCountOverrides = {};
   final Set<String> _pendingLikeUpdates = {};
 
+  // Order asynchronous reads against confirmed writes, per listing.
+  int _productSequence = 0;
+  int _lastLikedProductsRead = 0;
+  final Map<String, int> _productWrites = {};
+  final Map<String, int> _countRevisions = {};
+
+  int beginProductRead() {
+    _ensureCurrentAccount();
+    return ++_productSequence;
+  }
+
   // Centralized tracker for charities: Map<CharityID, IsLiked>
   final Map<String, bool> _likedCharities = {};
   final Map<String, Charity> _likedCharityCache = {};
@@ -327,10 +338,16 @@ class ProductViewModel extends ChangeNotifier {
 
   Future<Result<void>> _hydrateLikedProducts(int accountStateVersion) async {
     try {
-      _clearCachedLikedState();
+      final read = beginProductRead();
 
       final blockedHydration = blockedUsers?.ensureHydrated();
-      final result = await productRepository.fetchLikedProducts();
+      final result = await productRepository.fetchLikedProducts(
+        onConfirmedPage: (products) {
+          if (products.isNotEmpty && isAccountStateCurrent(accountStateVersion)) {
+            cacheLikedProducts(products, read: read);
+          }
+        },
+      );
       if (blockedHydration != null) {
         await blockedHydration;
       }
@@ -342,7 +359,7 @@ class ProductViewModel extends ChangeNotifier {
         return Result.failure(result.error ?? 'Unable to restore liked items.');
       }
 
-      cacheLikedProducts(result.value ?? const []);
+      cacheLikedProducts(result.value ?? const [], read: read, replace: true);
       return Result.success(null);
     } finally {
       if (_likedProductsHydrationVersion == accountStateVersion) {
@@ -350,16 +367,6 @@ class ProductViewModel extends ChangeNotifier {
         _likedProductsHydrationVersion = null;
       }
     }
-  }
-
-  void _clearCachedLikedState() {
-    if (_likedProducts.isEmpty && _likedProductCache.isEmpty) {
-      return;
-    }
-
-    _likedProducts.clear();
-    _likedProductCache.clear();
-    notifyListeners();
   }
 
   void setProduct(Product product) {
@@ -414,6 +421,8 @@ class ProductViewModel extends ChangeNotifier {
 
     final update = result.value;
     if (result.isSuccess && update != null && update.liked == liked) {
+      _productWrites[id] = ++_productSequence;
+      _countRevisions[id] = _productSequence;
       _likedProducts[id] = update.liked;
       _likeCountOverrides[id] = update.likes;
       if (update.liked) {
@@ -609,13 +618,26 @@ class ProductViewModel extends ChangeNotifier {
     notifyListeners();
   }
 
-  void cacheLikedProducts(Iterable<Product> products) {
+  void cacheLikedProducts(Iterable<Product> products, {int? read, bool replace = false}) {
     if (_disposed) return;
     _ensureCurrentAccount();
+    final revision = read ?? beginProductRead();
+    if (revision < _lastLikedProductsRead) return;
+    _lastLikedProductsRead = revision;
     var changed = false;
+    if (replace) {
+      final returnedIds = products.map((p) => p.id).toSet();
+      for (final id in _likedProducts.keys.toList()) {
+        if (!returnedIds.contains(id) && (_productWrites[id] ?? 0) <= revision) {
+          _likedProducts.remove(id);
+          _likedProductCache.remove(id);
+          changed = true;
+        }
+      }
+    }
 
     for (final product in products) {
-      if (isProductHidden(product) || product.id.trim().isEmpty) {
+      if ((_productWrites[product.id] ?? 0) > revision || isProductHidden(product) || product.id.trim().isEmpty) {
         continue;
       }
 
@@ -624,11 +646,15 @@ class ProductViewModel extends ChangeNotifier {
         changed = true;
       }
 
+      // A complete response supplies the display order for the Liked Items page.
+      if (replace) _likedProductCache.remove(product.id);
       if (_likedProductCache[product.id] != product) {
         _likedProductCache[product.id] = product;
         changed = true;
       }
 
+      if ((_countRevisions[product.id] ?? 0) > revision) continue;
+      _countRevisions[product.id] = revision;
       if (_likeCountOverrides[product.id] != product.likes) {
         _likeCountOverrides[product.id] = product.likes;
         changed = true;
@@ -796,11 +822,22 @@ class ProductViewModel extends ChangeNotifier {
     }
   }
 
-  void reconcileProductCounts(Iterable<Product> products) {
+  void Function(Iterable<Product>) beginProductCountRefresh() {
+    final account = accountStateVersion;
+    final revision = beginProductRead();
+    return (products) {
+      if (isAccountStateCurrent(account)) _reconcileProductCounts(products, revision);
+    };
+  }
+
+  void _reconcileProductCounts(Iterable<Product> products, int revision) {
     var changed = false;
 
     for (final product in products) {
-      if (_likeCountOverrides.remove(product.id) != null) {
+      if ((_countRevisions[product.id] ?? 0) > revision) continue;
+      _countRevisions[product.id] = revision;
+      if (_likeCountOverrides[product.id] != product.likes) {
+        _likeCountOverrides[product.id] = product.likes;
         changed = true;
       }
     }
@@ -855,6 +892,10 @@ class ProductViewModel extends ChangeNotifier {
     _likedProducts.clear();
     _likedProductCache.clear();
     _pendingLikeUpdates.clear();
+    _productWrites.clear();
+    _countRevisions.clear();
+    _likeCountOverrides.clear();
+    _lastLikedProductsRead = 0;
     _likedCharities.clear();
     _likedCharityCache.clear();
     _pendingCharityLikeUpdates.clear();

@@ -289,7 +289,7 @@ List<SingleChildWidget> buildProviders(SharedPreferences prefs) {
           deletedListings: context.read<DeletedListings>(),
           blockedUsers: context.read<BlockedUsers>(),
           homeRepository: Provider.of<IHomeRepository>(context, listen: false),
-          onProductsLoaded: productViewModel.reconcileProductCounts,
+          beginProductLoad: productViewModel.beginProductCountRefresh,
           recentSearchesStore: RecentSearchesStore(
             prefs: prefs,
             currentUserIdProvider: () => firebaseAuth.currentUser?.uid,

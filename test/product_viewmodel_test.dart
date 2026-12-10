@@ -26,7 +26,7 @@ class _LikeUpdateRepository extends ProductRepository {
   int fetchLikedProductsCount = 0;
 
   @override
-  Future<Result<List<Product>>> fetchLikedProducts() async {
+  Future<Result<List<Product>>> fetchLikedProducts({LikedProductsPageListener? onConfirmedPage}) async {
     fetchLikedProductsCount++;
     if (fetchLikedProductsCount <= likedProductsCompleters.length) {
       return likedProductsCompleters[fetchLikedProductsCount - 1].future;
@@ -74,8 +74,10 @@ void main() {
 
       expect(viewModel.getLikesCount(originalHomeProduct), 0);
 
+      final olderFeed = viewModel.beginProductCountRefresh();
       final liked = await viewModel.setProductLiked(originalHomeProduct, true);
 
+      olderFeed([originalHomeProduct]);
       expect(liked.value, isTrue);
       expect(viewModel.isProductLiked(originalHomeProduct.id), isTrue);
       expect(viewModel.getLikesCount(originalHomeProduct), 1);
@@ -87,7 +89,7 @@ void main() {
       expect(viewModel.getLikesCount(originalHomeProduct), 2);
 
       final refreshedHomeProduct = _product(likes: 1);
-      viewModel.reconcileProductCounts([refreshedHomeProduct]);
+      viewModel.beginProductCountRefresh()([refreshedHomeProduct]);
 
       expect(viewModel.getLikesCount(refreshedHomeProduct), 1);
 
@@ -101,11 +103,31 @@ void main() {
       expect(viewModel.getLikesCount(refreshedHomeProduct), 0);
 
       final unlikedApiProduct = _product(likes: 0);
-      viewModel.reconcileProductCounts([unlikedApiProduct]);
+      viewModel.beginProductCountRefresh()([unlikedApiProduct]);
 
       expect(viewModel.getLikesCount(unlikedApiProduct), 0);
     },
   );
+
+  test('cold Home keeps the newer feed count when an older liked-items read finishes', () async {
+    final pendingLikes = Completer<Result<List<Product>>>();
+    final model = ProductViewModel(
+      productRepository: _LikeUpdateRepository(
+        likeUpdate: const ProductLikeUpdate(liked: true, likes: 1),
+        unlikeUpdate: const ProductLikeUpdate(liked: false, likes: 0),
+        likedProductsCompleters: [pendingLikes],
+      ),
+      navigator: NavigationProvider(),
+    );
+    addTearDown(model.dispose);
+    final hydration = model.hydrateLikedProducts();
+    final feedProduct = _product(likes: 4);
+    model.beginProductCountRefresh()([feedProduct]);
+    pendingLikes.complete(Result.success([_product(likes: 3)]));
+    expect((await hydration).isSuccess, isTrue);
+    expect(model.isProductLiked(feedProduct.id), isTrue);
+    expect(model.getLikesCount(feedProduct), 4);
+  });
 
   test('uses an idempotent API count without adding another like', () async {
     final product = _product(likes: 1);
@@ -274,7 +296,7 @@ void main() {
     expect(notificationCount, 0);
   });
 
-  test('failed hydration clears stale user-specific liked state', () async {
+  test('failed refresh preserves the current account’s confirmed heart and count', () async {
     final product = _product(likes: 1);
     final viewModel = ProductViewModel(
       productRepository: _LikeUpdateRepository(
@@ -288,8 +310,8 @@ void main() {
     final result = await viewModel.hydrateLikedProducts();
 
     expect(result.isSuccess, isFalse);
-    expect(viewModel.isProductLiked(product.id), isFalse);
-    expect(viewModel.cachedLikedProducts, isEmpty);
+    expect(viewModel.isProductLiked(product.id), isTrue);
+    expect(viewModel.cachedLikedProducts, [product]);
     expect(viewModel.getLikesCount(product), 1);
   });
 
