@@ -1,3 +1,5 @@
+import 'package:flutter/foundation.dart' show TargetPlatform;
+
 class OrderSummary {
   static const String fallbackCurrency = 'GBP';
   static const String fallbackProductName = 'Item unavailable';
@@ -15,6 +17,10 @@ class OrderSummary {
   final String deliveryState;
   final String deliveryLabel;
   final DateTime? deliveredAt;
+  final String pickupStatus;
+  final DateTime? collectionDeadline;
+  final DateTime? collectedAt;
+  final String collectionLocationQuery;
   final String condition;
   final String paymentState;
   final String trackingNumber;
@@ -28,8 +34,63 @@ class OrderSummary {
 
   DateTime? get confirmationDeadline => deliveredAt?.add(const Duration(hours: 48));
 
+  bool get hasCollectionLocation => collectionMapFallbackUri != null;
+
+  /// Builds a platform-native map URI so the OS opens the buyer's preferred
+  /// map application (Android `geo:` intent chooser/default app; Apple Maps or
+  /// the iOS 18.4+ Default Navigation App on iOS/macOS), falling back to web.
+  Uri? preferredCollectionMapUri(TargetPlatform platform) {
+    final fallback = collectionMapFallbackUri;
+    if (fallback == null) return null;
+
+    switch (platform) {
+      case TargetPlatform.android:
+        return Uri(
+          scheme: 'geo',
+          path: '0,0',
+          queryParameters: {'q': collectionLocationQuery},
+        );
+      case TargetPlatform.iOS:
+      case TargetPlatform.macOS:
+        return Uri.https('maps.apple.com', '/', {'q': collectionLocationQuery});
+      default:
+        return fallback;
+    }
+  }
+
+  Uri? get collectionMapFallbackUri {
+    if (collectionLocationQuery.isEmpty) return null;
+    final uri = Uri.https('www.google.com', '/maps/search/', {
+      'api': '1',
+      'query': collectionLocationQuery,
+    });
+    return uri.toString().length <= 2048 ? uri : null;
+  }
+
+  Uri? get trackingUri => _trackingUri(trackingUrl);
+
+  bool get canShowCollectionReminder {
+    final state = deliveryState.trim().toLowerCase();
+    final pickup = pickupStatus.trim().toLowerCase();
+    final isTerminal = state == 'confirmed' ||
+        state == 'disputed' ||
+        state == 'cancelled' ||
+        state == 'failed' ||
+        state == 'delivered' ||
+        state == 'awaiting_confirmation';
+    if (isTerminal) return false;
+    return (state == 'awaiting_collection' || pickup == 'awaiting_collection') &&
+        collectedAt == null &&
+        deliveredAt == null &&
+        collectionDeadline != null;
+  }
+
   bool canShowDeliveryReminder(DateTime now) =>
       deliveredAt != null && deliveryState == 'awaiting_confirmation' && confirmationDeadline?.isAfter(now) == true;
+
+  bool canShowAnyReminder(DateTime now) => canShowCollectionReminder || canShowDeliveryReminder(now);
+
+  DateTime? get reminderDeadline => canShowCollectionReminder ? collectionDeadline : confirmationDeadline;
 
   const OrderSummary({
     required this.id,
@@ -45,6 +106,10 @@ class OrderSummary {
     required this.deliveryState,
     required this.deliveryLabel,
     this.deliveredAt,
+    this.pickupStatus = '',
+    this.collectionDeadline,
+    this.collectedAt,
+    this.collectionLocationQuery = '',
     this.condition = '',
     this.paymentState = '',
     this.trackingNumber = '',
@@ -74,6 +139,13 @@ class OrderSummary {
     final shipment = json['shipment'] is Map ? Map<String, dynamic>.from(json['shipment'] as Map) : null;
     final shipping = json['shipping'] is Map ? Map<String, dynamic>.from(json['shipping'] as Map) : null;
     final deliveredAt = DateTime.tryParse(_readString(shipment?['deliveredAt']));
+    final collectedAt = _readInstant(shipment?['collectedAt']) ?? _readInstant(json['collectedAt']);
+    final collectionDeadline =
+        _readInstant(shipment?['collectionDeadlineAt']) ??
+        _readInstant(json['collectionDeadlineAt']) ??
+        _readInstant(json['collectionDeadline']);
+    final pickupStatus = _readFirstString([shipment?['pickupStatus'], json['pickupStatus']]);
+    final pickupPoint = shipment?['pickupPoint'] ?? json['pickupPoint'] ?? json['collectionPoint'];
 
     return OrderSummary(
       id: id,
@@ -92,6 +164,10 @@ class OrderSummary {
       ]),
       deliveryLabel: _readString(json['deliveryLabel']),
       deliveredAt: deliveredAt,
+      pickupStatus: pickupStatus,
+      collectionDeadline: collectionDeadline,
+      collectedAt: collectedAt,
+      collectionLocationQuery: _locationQuery(pickupPoint),
       paymentState: _readString(json['paymentState']),
       trackingNumber: _readFirstString([json['trackingNumber'], shipment?['trackingNumber']]),
       trackingUrl: _readFirstString([json['trackingUrl'], shipment?['trackingUrl']]),
@@ -118,6 +194,10 @@ class OrderSummary {
     String? condition,
     String? deliveryState,
     String? deliveryLabel,
+    String? pickupStatus,
+    DateTime? collectionDeadline,
+    DateTime? collectedAt,
+    String? collectionLocationQuery,
     String? paymentState,
     String? trackingNumber,
     String? trackingUrl,
@@ -140,6 +220,10 @@ class OrderSummary {
       totalAmountMinor: totalAmountMinor,
       currency: currency,
       deliveredAt: deliveredAt,
+      pickupStatus: pickupStatus ?? this.pickupStatus,
+      collectionDeadline: collectionDeadline ?? this.collectionDeadline,
+      collectedAt: collectedAt ?? this.collectedAt,
+      collectionLocationQuery: collectionLocationQuery ?? this.collectionLocationQuery,
       condition: condition ?? this.condition,
       paymentState: paymentState ?? this.paymentState,
       trackingNumber: trackingNumber ?? this.trackingNumber,
@@ -153,6 +237,34 @@ class OrderSummary {
       deliveryState: deliveryState ?? this.deliveryState,
       deliveryLabel: deliveryLabel ?? this.deliveryLabel,
     );
+  }
+
+  // API instants must carry a timezone; never interpret an ambiguous local date.
+  static DateTime? _readInstant(dynamic value) {
+    final text = _readString(value);
+    if (!RegExp(r'(Z|[+-]\d{2}:\d{2})$', caseSensitive: false).hasMatch(text)) return null;
+    return DateTime.tryParse(text)?.toUtc();
+  }
+
+  static Uri? _trackingUri(String value) {
+    final uri = Uri.tryParse(value.trim());
+    return uri != null && uri.scheme == 'https' && uri.host.isNotEmpty && uri.userInfo.isEmpty ? uri : null;
+  }
+
+  // Only build directions from the locker/pickup point — never the buyer's home shipping address.
+  static String _locationQuery(dynamic value) {
+    if (value is! Map) return '';
+    final address = _readString(value['addressLine1']);
+    final postcode = _readString(value['postalCode']);
+    final country = _readString(value['country']);
+    if (address.isEmpty || postcode.isEmpty || country.isEmpty) return '';
+    return [
+      _readString(value['name']),
+      address,
+      _readString(value['city']),
+      postcode,
+      country,
+    ].where((part) => part.isNotEmpty).join(', ');
   }
 
   static String? _readRequiredString(dynamic value) {

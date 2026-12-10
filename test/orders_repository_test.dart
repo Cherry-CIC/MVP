@@ -129,6 +129,46 @@ void main() {
       expect(order!.itemPriceMinor, isNull);
       expect(order.totalAmountMinor, isNull);
     });
+
+    test('parses locker pickup collection deadlines, native map URIs, and rejects ambiguous timestamps', () {
+      final order = OrderSummary.tryFromOrderJson({
+        'id': 'order-locker',
+        'productId': 'product-1',
+        'productName': 'Coat',
+        'deliveryState': 'awaiting_collection',
+        'deliveryLabel': 'Ready to collect',
+        'shipment': {
+          'id': 'shipment-1',
+          'status': 'en_route',
+          'pickupStatus': 'awaiting_collection',
+          'collectionDeadlineAt': '2026-12-11T15:00:00.000Z',
+          'trackingUrl': 'https://track.example/parcel-1',
+          'pickupPoint': {
+            'name': 'InPost Locker',
+            'addressLine1': '10 High Street',
+            'city': 'London',
+            'postalCode': 'SW1A 1AA',
+            'country': 'GB',
+          },
+        },
+      })!;
+
+      expect(order.canShowCollectionReminder, isTrue);
+      expect(order.collectionDeadline, DateTime.utc(2026, 12, 11, 15));
+      expect(order.hasCollectionLocation, isTrue);
+      expect(order.trackingUri.toString(), 'https://track.example/parcel-1');
+
+      final noZone = OrderSummary.tryFromOrderJson({
+        'id': 'order-ambiguous',
+        'deliveryState': 'awaiting_collection',
+        'shipment': {
+          'pickupStatus': 'awaiting_collection',
+          'collectionDeadlineAt': '2026-12-11T15:00:00',
+        },
+      })!;
+      expect(noZone.collectionDeadline, isNull);
+      expect(noZone.canShowCollectionReminder, isFalse);
+    });
   });
 
   group('OrdersRepository', () {
