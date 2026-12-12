@@ -22,7 +22,7 @@ class LoginViewModel extends ChangeNotifier {
     notifyListeners();
   }
 
-  Future<void> login(String email, String password, {VoidCallback? onSuccess}) async {
+  Future<void> login(String email, String password, {ValueChanged<String?>? onSuccess}) async {
     _status = Status.loading;
     notifyListeners();
 
@@ -35,7 +35,7 @@ class LoginViewModel extends ChangeNotifier {
         if (onSuccess == null) {
           navigator.goBack();
         } else {
-          onSuccess();
+          onSuccess(result.value?.uid);
         }
       } else {
         _status = Status.failure(result.error ?? "");
@@ -48,7 +48,7 @@ class LoginViewModel extends ChangeNotifier {
     notifyListeners();
   }
 
-  Future<void> signInWithGoogle({VoidCallback? onSuccess}) async {
+  Future<void> signInWithGoogle({ValueChanged<String?>? onSuccess}) async {
     _status = Status.loading;
     notifyListeners();
 
@@ -58,7 +58,7 @@ class LoginViewModel extends ChangeNotifier {
       );
       if (result.isSuccess) {
         _status = Status.success;
-        onSuccess?.call();
+        onSuccess?.call(result.value?.uid);
       } else {
         _status = Status.failure(result.error ?? "");
         SafeLog.event(AppLogEvent.loginFailed, level: SafeLogLevel.warning);
@@ -71,7 +71,7 @@ class LoginViewModel extends ChangeNotifier {
     notifyListeners();
   }
 
-  Future<void> signInWithApple({VoidCallback? onSuccess}) async {
+  Future<void> signInWithApple({ValueChanged<String?>? onSuccess}) async {
     _status = Status.loading;
     notifyListeners();
 
@@ -82,7 +82,7 @@ class LoginViewModel extends ChangeNotifier {
 
       if (result.isSuccess) {
         _status = Status.success;
-        onSuccess?.call();
+        onSuccess?.call(result.value?.uid);
       } else {
         _status = Status.failure(result.error ?? "");
         SafeLog.event(AppLogEvent.loginFailed, level: SafeLogLevel.warning);

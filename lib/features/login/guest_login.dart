@@ -28,7 +28,7 @@ class GuestLogin {
     );
   }
 
-  static void finish(BuildContext context) {
+  static void finish(BuildContext context, String? uid) {
     final intent = from(context);
     final navigator = Navigator.of(context);
     if (intent == null) {
@@ -37,8 +37,8 @@ class GuestLogin {
     }
 
     final auth = context.read<FirebaseAuth>();
-    final uid = auth.currentUser?.uid;
-    if (uid == null) {
+    // The active account may have changed while the login profile was loading.
+    if (uid == null || auth.currentUser?.uid != uid) {
       navigator.pop();
       return;
     }

@@ -49,10 +49,11 @@ class _Catalogue extends Fake implements ApiService {
 class _Login extends Fake implements LoginRepository {
   final TestFirebaseAuth auth;
   _Login(this.auth);
+  String activeUid = 'buyer-1';
   @override
   Future<Result<UserCredentials?>> signInWithSocial(SocialLoginType type) async {
-    auth.currentUser = TestUser('buyer-1');
-    return Result.success(null);
+    auth.currentUser = TestUser(activeUid);
+    return Result.success(UserCredentials(uid: 'buyer-1', email: 'alex@example.test'));
   }
 }
 
@@ -132,6 +133,7 @@ void main() {
   });
   final nav = NavigationProvider();
   late TestFirebaseAuth auth;
+  late _Login loginRepo;
   late _Products productRepo;
   late ProductViewModel products;
   Future<void> openLogin(WidgetTester t) async {
@@ -144,7 +146,8 @@ void main() {
       navigator: nav,
       currentUserIdProvider: () => auth.currentUser?.uid,
     );
-    final login = LoginViewModel(loginRepository: _Login(auth), navigator: nav);
+    loginRepo = _Login(auth);
+    final login = LoginViewModel(loginRepository: loginRepo, navigator: nav);
     await t.pumpWidget(
       MultiProvider(
         providers: [
@@ -184,6 +187,14 @@ void main() {
     await t.tap(find.text(AppStrings.continueWithGoogle));
     await t.pumpAndSettle();
     expect(products.isProductLiked(_product.id), isTrue);
+    expect(productRepo.likes, 0);
+  });
+  testWidgets('a different account at login completion never receives the pending like', (t) async {
+    await openLogin(t);
+    loginRepo.activeUid = 'buyer-2';
+    await t.tap(find.text(AppStrings.continueWithGoogle));
+    await t.pumpAndSettle();
+    expect(find.byType(ProductCard), findsOneWidget);
     expect(productRepo.likes, 0);
   });
   testWidgets('an account change during the availability check discards the like', (t) async {

@@ -54,11 +54,7 @@ class _VerifyEmailPageState extends State<VerifyEmailPage> with WidgetsBindingOb
   void _continue() {
     if (!_active) return;
     _leaving = true;
-    if (_sameUser) {
-      GuestLogin.finish(context);
-    } else {
-      Navigator.of(context).pop();
-    }
+    GuestLogin.finish(context, widget.uid);
   }
 
   Future<void> _check() async {

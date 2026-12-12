@@ -56,9 +56,9 @@ class LoginFormState extends State<LoginForm> {
     });
   }
 
-  void _handleLoginSuccess() {
+  void _handleLoginSuccess(String? uid) {
     if (!mounted || ModalRoute.of(context)?.isCurrent != true) return;
-    GuestLogin.finish(context);
+    GuestLogin.finish(context, uid);
   }
 
   Future<void> _signInWithGoogle(LoginViewModel viewModel) async {

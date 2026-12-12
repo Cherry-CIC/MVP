@@ -57,6 +57,7 @@ class _ProductPageState extends State<ProductPage> {
   Future<PublicUser?>? _sellerLoad;
   bool _sellerBlocked = false;
   int _productGeneration = 0;
+  late int _accountVersion;
 
   static bool _needsDetailHydration(Product? product) {
     if (product == null || product.charity != null) {
@@ -94,13 +95,15 @@ class _ProductPageState extends State<ProductPage> {
     }
   }
 
-  void _loadProduct() {
-    final productId = widget.productId;
+  void _loadProduct({String? reloadId}) {
+    final products = context.read<ProductViewModel>();
+    _accountVersion = products.accountStateVersion;
+    final productId = reloadId ?? widget.productId;
     _requestedProductId = productId;
     _hydratedDetailsRequestId = null;
     _hydratedProduct = null;
     _hydratedListingUnavailable = false;
-    final productRepository = context.read<ProductViewModel>().productRepository;
+    final productRepository = products.productRepository;
     if (productId != null) {
       _productLoad = productRepository.fetchProduct(productId);
       return;
@@ -164,6 +167,14 @@ class _ProductPageState extends State<ProductPage> {
   Widget build(BuildContext context) {
     final productViewModel = context.watch<ProductViewModel>();
     final baseFallbackProduct = widget.product ?? _initialSelectedProduct ?? productViewModel.product;
+    // A guest snapshot cannot authorise buyer actions after sign-in. Wait for
+    // the new session's details and block list, even for a route opened by card.
+    if (_accountVersion != productViewModel.accountStateVersion) {
+      _productGeneration++;
+      _sellerBlocked = false;
+      _sellerLoad = null;
+      _loadProduct(reloadId: widget.productId ?? baseFallbackProduct?.id);
+    }
     final deleted = context.watch<DeletedListings?>();
     final blockedUsers = context.watch<BlockedUsers?>();
     if (_productLoad == null) {

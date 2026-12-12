@@ -186,6 +186,7 @@ void main() {
     );
 
     final result = await authViewModel.deleteAccount();
+    expect((await SharedPreferences.getInstance()).getBool('welcome_seen'), isNull);
 
     expect(result.isSuccess, isTrue);
     expect(productViewModel.cachedLikedProducts, isEmpty);
