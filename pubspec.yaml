@@ -58,6 +58,7 @@ flutter:
   uses-material-design: true
   assets:
     - assets/images/
+    - assets/charity_logos/
     - assets/images/search/
     - assets/fonts/
     - assets/legal/
