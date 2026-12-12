@@ -20,44 +20,51 @@ class AuthGate extends StatefulWidget {
 
 class _AuthGateState extends State<AuthGate> {
   late Future<bool> _welcomeSeenFuture;
-  bool _welcomeSeenPersisting = false;
+  late final Stream<User?> _users;
   bool _welcomeSeenPersisted = false;
+  bool _saving = false;
 
   @override
   void initState() {
     super.initState();
     _welcomeSeenFuture = _readWelcomeSeen();
-  }
-
-  Future<bool> _readWelcomeSeen() async {
-    final preferences = await SharedPreferences.getInstance();
-    return preferences.getBool(AuthGate.welcomeSeenPreferenceKey) ?? false;
-  }
-
-  Future<void> _continueAsGuest() async {
-    final preferences = await SharedPreferences.getInstance();
-    await preferences.setBool(AuthGate.welcomeSeenPreferenceKey, true);
-    _welcomeSeenPersisted = true;
-    if (!mounted) return;
-    setState(() {
-      _welcomeSeenFuture = Future.value(true);
+    _users = context.read<FirebaseAuth>().userChanges().map((user) {
+      if (user != null) {
+        _welcomeSeenFuture = Future.value(true);
+        unawaited(_markWelcomeSeen());
+      }
+      return user;
     });
   }
 
-  Future<void> _markWelcomeSeen() async {
-    if (_welcomeSeenPersisted || _welcomeSeenPersisting) return;
-    _welcomeSeenPersisting = true;
+  Future<bool> _readWelcomeSeen() async {
     try {
-      final preferences = await SharedPreferences.getInstance();
-      await preferences.setBool(AuthGate.welcomeSeenPreferenceKey, true);
-      _welcomeSeenPersisted = true;
-      if (!mounted) return;
-      setState(() {
-        _welcomeSeenFuture = Future.value(true);
-      });
-    } finally {
-      _welcomeSeenPersisting = false;
+      final prefs = await SharedPreferences.getInstance();
+      return prefs.getBool(AuthGate.welcomeSeenPreferenceKey) ?? false;
+    } catch (_) {
+      return false;
     }
+  }
+
+  // Retry a failed write on the next user event, never on every build.
+  Future<void> _markWelcomeSeen() async {
+    if (_welcomeSeenPersisted || _saving) return;
+    _saving = true;
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      _welcomeSeenPersisted = await prefs.setBool(AuthGate.welcomeSeenPreferenceKey, true);
+    } catch (_) {
+      // Browsing still works for this session without local storage.
+    } finally {
+      _saving = false;
+    }
+  }
+
+  void _continueAsGuest() {
+    setState(() {
+      _welcomeSeenFuture = Future.value(true);
+    });
+    unawaited(_markWelcomeSeen());
   }
 
   @override
@@ -66,10 +73,9 @@ class _AuthGateState extends State<AuthGate> {
     if (pushNotifications != null) {
       unawaited(pushNotifications.initialise());
     }
-    final firebaseAuth = context.read<FirebaseAuth>();
 
     return StreamBuilder<User?>(
-      stream: firebaseAuth.userChanges(),
+      stream: _users,
       builder: (context, snapshot) {
         if (snapshot.connectionState == ConnectionState.waiting) {
           return const Scaffold();
@@ -78,11 +84,6 @@ class _AuthGateState extends State<AuthGate> {
 
         final user = snapshot.data;
         if (user != null) {
-          unawaited(_markWelcomeSeen());
-          // email verification removed. See https://github.com/Cherry-CIC/MVP/issues/428
-          // If user is logged in and the email has been verified, then go to home page,
-          // else show the check your email page
-          // if (user.emailVerified) {
           return const PostAuthUsernameGate();
         }
 

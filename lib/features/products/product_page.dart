@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:cherry_mvp/features/login/guest_login.dart';
 import 'package:cherry_mvp/features/shared_widgets/bottom_cta.dart';
 import 'package:cherry_mvp/features/products/blocked_users.dart';
 import 'package:cherry_mvp/features/products/deleted_listings.dart';
@@ -304,7 +305,7 @@ class _ProductPageState extends State<ProductPage> {
           ProductHeaderCarousel(
             displayedProduct,
             canLike: !isOwnListing,
-            onLike: isGuest ? () => _openLogin(context) : null,
+            onLike: isGuest ? () => GuestLogin.show(context, productId: displayedProduct.id) : null,
             ownerActions: canEdit || canDelete
                 ? ListingActionsMenu(
                     listingName: displayedProduct.name,
@@ -459,7 +460,7 @@ class _ProductPageState extends State<ProductPage> {
   }
 
   void _openLogin(BuildContext context) {
-    Navigator.of(context).pushNamed(AppRoutes.login);
+    GuestLogin.show(context);
   }
 
   void _refreshProduct(String productId) {

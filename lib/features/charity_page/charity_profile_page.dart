@@ -1,3 +1,4 @@
+import 'package:cherry_mvp/features/login/guest_login.dart';
 import 'package:cherry_mvp/core/config/app_colors.dart';
 import 'package:cherry_mvp/core/config/app_images.dart';
 import 'package:cherry_mvp/core/config/app_strings.dart';
@@ -390,7 +391,7 @@ class _CharityProfilePageState extends State<CharityProfilePage> {
 
   Future<void> _openCreateListing(BuildContext context) async {
     if (context.read<FirebaseAuth?>()?.currentUser == null) {
-      await Navigator.of(context).pushNamed(AppRoutes.login);
+      GuestLogin.show(context);
       return;
     }
 
@@ -417,7 +418,7 @@ class _CharityProfilePageState extends State<CharityProfilePage> {
     CharitySafetyMenuAction action,
   ) async {
     if (context.read<FirebaseAuth?>()?.currentUser == null) {
-      await Navigator.of(context).pushNamed(AppRoutes.login);
+      GuestLogin.show(context);
       return;
     }
 

@@ -49,7 +49,17 @@ class ProductRepository {
   final FirebaseAuth? _firebaseAuth;
   final bool _guestBrowsingEnabled;
 
-  Future<Result<Product>> fetchProduct(String productId) async {
+  bool get _isGuest => _guestBrowsingEnabled &&
+      (_firebaseAuth ?? FirebaseAuth.instance).currentUser == null;
+
+  Future<Result<Product>> fetchProduct(String productId) =>
+      _fetchProduct(productId, publicOnly: false);
+
+  // Recheck availability after sign-in, including the buyer's block list.
+  Future<Result<Product>> fetchPublicProduct(String productId) =>
+      _fetchProduct(productId, publicOnly: true);
+
+  Future<Result<Product>> _fetchProduct(String productId, {required bool publicOnly}) async {
     final validationError = _validateProductId(productId);
     if (validationError != null) {
       return Result.failure(validationError);
@@ -61,11 +71,10 @@ class ProductRepository {
     const failureMessage = 'We couldn’t load this listing.';
 
     try {
-      final isGuest = _guestBrowsingEnabled &&
-          (_firebaseAuth ?? FirebaseAuth.instance).currentUser == null;
+      final isGuest = _isGuest;
       final blockedHydration = isGuest ? null : blockedUsers?.ensureHydrated();
       final result = await _apiService.get<dynamic>(
-        isGuest
+        isGuest || publicOnly
             ? ApiEndpoints.publicProductWithDetailsById(productId)
             : ApiEndpoints.productWithDetailsById(productId),
       );
@@ -193,6 +202,7 @@ class ProductRepository {
   }
 
   Future<Result<List<Charity>>> fetchLikedCharities() async {
+    if (_isGuest) return Result.success(const []);
     try {
       final result = await _apiService.get<dynamic>(
         ApiEndpoints.likedCharities,
@@ -219,6 +229,7 @@ class ProductRepository {
   }
 
   Future<Result<List<Product>>> fetchLikedProducts() async {
+    if (_isGuest) return Result.success(const []);
     try {
       final blockedHydration = blockedUsers?.ensureHydrated();
       final result = await _apiService.get<dynamic>(
@@ -279,6 +290,7 @@ class ProductRepository {
     String productId, {
     required bool liked,
   }) async {
+    if (_isGuest) return Result.failure('Please log in to save likes.');
     final validationError = _validateProductId(productId);
     if (validationError != null) {
       return Result.failure(validationError);
@@ -322,6 +334,7 @@ class ProductRepository {
     String charityId, {
     required bool liked,
   }) async {
+    if (_isGuest) return Result.failure('Please log in to save likes.');
     final validationError = _validateCharityId(charityId);
     if (validationError != null) {
       return Result.failure(validationError);

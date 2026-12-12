@@ -22,7 +22,7 @@ class LoginViewModel extends ChangeNotifier {
     notifyListeners();
   }
 
-  Future<void> login(String email, String password) async {
+  Future<void> login(String email, String password, {VoidCallback? onSuccess}) async {
     _status = Status.loading;
     notifyListeners();
 
@@ -32,7 +32,11 @@ class LoginViewModel extends ChangeNotifier {
       );
       if (result.isSuccess) {
         _status = Status.success;
-        navigator.goBack();
+        if (onSuccess == null) {
+          navigator.goBack();
+        } else {
+          onSuccess();
+        }
       } else {
         _status = Status.failure(result.error ?? "");
         SafeLog.event(AppLogEvent.loginFailed, level: SafeLogLevel.warning);

@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:cherry_mvp/features/login/guest_login.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:cherry_mvp/features/discover/discover_page.dart';
 import 'package:cherry_mvp/features/home/home_viewmodel.dart';
@@ -81,12 +82,12 @@ class _HomePageState extends State<HomePage> {
   }
 
   void _handleNotificationMessage(RemoteMessage message) {
-    if (!mounted) return;
+    if (!mounted || context.read<FirebaseAuth>().currentUser == null) return;
     _openNotificationDestination(message.data);
   }
 
   void _showForegroundNotification(RemoteMessage message) {
-    if (!mounted) return;
+    if (!mounted || context.read<FirebaseAuth>().currentUser == null) return;
     final notifications = context.read<NotificationsViewModel?>();
     if (notifications != null) unawaited(notifications.loadNotifications());
     final notification = message.notification;
@@ -151,7 +152,7 @@ class _HomePageState extends State<HomePage> {
         index == CherryNavIndices.profile ||
         (FeatureFlags.showInbox && index == CherryNavIndices.inbox);
     if (isGuest && protectedTab) {
-      if (mounted) await Navigator.of(context).pushNamed('/login');
+      if (mounted) GuestLogin.show(context);
       return;
     }
     if (index == CherryNavIndices.home) {
@@ -244,7 +245,7 @@ class _HomePageState extends State<HomePage> {
       _pageController.jumpToPage(publicPageIndex);
     }
     if (mounted) {
-      await Navigator.of(context).pushNamed('/login');
+      GuestLogin.show(context);
     }
   }
 
@@ -278,9 +279,10 @@ class _HomePageState extends State<HomePage> {
             ),
             const DiscoverPage(showBackButton: false),
             if (FeatureFlags.showInbox)
-              NotificationsPage(
-                onNotificationTap: _handleInboxNotificationTap,
-              ),
+              if (isGuest)
+                const _GuestProtectedTabPage()
+              else
+                NotificationsPage(onNotificationTap: _handleInboxNotificationTap),
             if (isGuest)
               const _GuestProtectedTabPage()
             else

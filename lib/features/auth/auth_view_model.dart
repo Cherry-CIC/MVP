@@ -71,7 +71,7 @@ class AuthViewModel extends ChangeNotifier {
     notifyListeners();
 
     try {
-      final result = await _signOutAndClearPrefs();
+      final result = await _signOutAndClearPrefs(keepWelcome: true);
 
       if (result.isSuccess) {
         _status = Status.success;
@@ -158,7 +158,7 @@ class AuthViewModel extends ChangeNotifier {
     }
   }
 
-  Future<Result<void>> _signOutAndClearPrefs() async {
+  Future<Result<void>> _signOutAndClearPrefs({bool keepWelcome = false}) async {
     await pushNotificationService?.unregisterCurrentToken();
     final result = await loginRepository.logout();
     if (!result.isSuccess) {
@@ -170,7 +170,9 @@ class AuthViewModel extends ChangeNotifier {
 
     _clearLocalUserState();
     final prefs = await SharedPreferences.getInstance();
+    final seen = keepWelcome && prefs.getBool('welcome_seen') == true;
     await prefs.clear();
+    if (seen) await prefs.setBool('welcome_seen', true);
     return Result.success(null);
   }
 

@@ -1,3 +1,4 @@
+import 'package:cherry_mvp/features/login/guest_login.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/foundation.dart';
 import 'package:fluttertoast/fluttertoast.dart';
@@ -55,17 +56,14 @@ class LoginFormState extends State<LoginForm> {
     });
   }
 
-  void _handleSocialLoginSuccess(NavigationProvider navigator) {
+  void _handleLoginSuccess() {
     if (!mounted || ModalRoute.of(context)?.isCurrent != true) return;
-    navigator.goBack();
+    GuestLogin.finish(context);
   }
 
-  Future<void> _signInWithGoogle(
-    LoginViewModel viewModel,
-    NavigationProvider navigator,
-  ) async {
+  Future<void> _signInWithGoogle(LoginViewModel viewModel) async {
     await viewModel.signInWithGoogle(
-      onSuccess: () => _handleSocialLoginSuccess(navigator),
+      onSuccess: _handleLoginSuccess,
     );
     if (!mounted || viewModel.status.type != StatusType.failure) return;
     Fluttertoast.showToast(
@@ -73,12 +71,9 @@ class LoginFormState extends State<LoginForm> {
     );
   }
 
-  Future<void> _signInWithApple(
-    LoginViewModel viewModel,
-    NavigationProvider navigator,
-  ) async {
+  Future<void> _signInWithApple(LoginViewModel viewModel) async {
     await viewModel.signInWithApple(
-      onSuccess: () => _handleSocialLoginSuccess(navigator),
+      onSuccess: _handleLoginSuccess,
     );
     if (!mounted || viewModel.status.type != StatusType.failure) return;
     Fluttertoast.showToast(
@@ -100,6 +95,7 @@ class LoginFormState extends State<LoginForm> {
   Widget build(BuildContext context) {
     final navigator = Provider.of<NavigationProvider>(context, listen: false);
 
+    final intent = GuestLogin.from(context);
     return AuthFormShell(
       scrollController: _scrollController,
       child: Form(
@@ -109,6 +105,10 @@ class LoginFormState extends State<LoginForm> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
+              if (intent?.productId != null || intent?.charity != null)
+                Text(intent?.productId != null
+                    ? 'Log in or sign up to like this item.'
+                    : 'Log in or sign up to like this charity.'),
               const SizedBox(height: 16),
 
               Consumer<LoginViewModel>(
@@ -122,8 +122,7 @@ class LoginFormState extends State<LoginForm> {
                         SocialLoginButton(
                           label: AppStrings.continueWithApple,
                           iconAsset: AppImages.authAppleIcon,
-                          onPressed: () =>
-                              _signInWithApple(viewModel, navigator),
+                          onPressed: () => _signInWithApple(viewModel),
                         ),
                       if (!kIsWeb &&
                           defaultTargetPlatform == TargetPlatform.iOS)
@@ -131,8 +130,7 @@ class LoginFormState extends State<LoginForm> {
                       SocialLoginButton(
                         label: AppStrings.continueWithGoogle,
                         iconAsset: AppImages.authGoogleIcon,
-                        onPressed: () =>
-                            _signInWithGoogle(viewModel, navigator),
+                        onPressed: () => _signInWithGoogle(viewModel),
                       ),
                       const SizedBox(height: 12),
                       Row(
@@ -221,6 +219,7 @@ class LoginFormState extends State<LoginForm> {
                                     await viewModel.login(
                                       trimmedEmail,
                                       _passwordController.text,
+                                      onSuccess: _handleLoginSuccess,
                                     );
                                     if (viewModel.status.type ==
                                         StatusType.success) {
@@ -252,12 +251,19 @@ class LoginFormState extends State<LoginForm> {
                     const Text(AppStrings.noAccountPrompt),
                     TextButton(
                       onPressed: () =>
-                          navigator.replaceWith(AppRoutes.register),
+                          navigator.replaceWith(AppRoutes.register, arguments: intent),
                       child: const Text(AppStrings.createOne),
                     ),
                   ],
                 ),
               ),
+              if (intent != null)
+                Center(
+                  child: TextButton(
+                    onPressed: () => Navigator.of(context).pop(),
+                    child: const Text('Continue browsing'),
+                  ),
+                ),
             ],
           ),
         ),

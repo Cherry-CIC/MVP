@@ -25,11 +25,13 @@ import 'package:cherry_mvp/features/products/product_card.dart';
 import 'package:cherry_mvp/features/products/product_page.dart';
 import 'package:cherry_mvp/features/products/product_repository.dart';
 import 'package:cherry_mvp/features/products/product_viewmodel.dart';
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'support/test_firebase_auth.dart';
 import 'support/unexpected_api_service.dart';
 
 final _dogsTrust = Charity(
@@ -205,6 +207,7 @@ Widget _wrapWithProviders({
   );
   return MultiProvider(
     providers: [
+      Provider<FirebaseAuth>.value(value: TestFirebaseAuth()),
       Provider<NavigationProvider>.value(value: navigator),
       ChangeNotifierProvider<ProductViewModel>.value(value: productViewModel),
       ChangeNotifierProvider<CheckoutViewModel>.value(value: checkoutViewModel),
