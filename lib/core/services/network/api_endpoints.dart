@@ -3,9 +3,11 @@ class ApiEndpoints {
 
   static const String products = '$_apiPrefix/products';
   static const String productsWithDetails = '$_apiPrefix/products/with-details';
+  static const String publicProductsWithDetails = '$_apiPrefix/products/public';
   static const String myProducts = '$_apiPrefix/products/my-products';
   static const String likedProducts = '$products/my-liked-items';
-  static String productLike(String productId) => '$products/${Uri.encodeComponent(productId)}/like';
+  static String productLike(String productId) =>
+      '$products/${Uri.encodeComponent(productId)}/like';
 
   // Auth sync
   static const String authSync = '$_apiPrefix/auth/sync';
@@ -23,16 +25,19 @@ class ApiEndpoints {
 
   static const String categories = '$_apiPrefix/categories';
   static const String inpostLockers = '$_apiPrefix/shipping/pickup-points';
-  static const String inpostShippingMethods = '$_apiPrefix/shipping/shipping-methods';
+  static const String inpostShippingMethods =
+      '$_apiPrefix/shipping/shipping-methods';
   static const String charities = '$_apiPrefix/charities';
   static const String likedCharities = '$charities/my-liked-items';
   static String charityById(String charityId) {
     return '$charities/${Uri.encodeComponent(charityId)}';
   }
 
-  static String charityLike(String charityId) => '$charities/${Uri.encodeComponent(charityId)}/like';
+  static String charityLike(String charityId) =>
+      '$charities/${Uri.encodeComponent(charityId)}/like';
   static const String postageSizes = '$_apiPrefix/postage-sizes';
-  static const String paymentIntent = '$_apiPrefix/payment/create-payment-intent';
+  static const String paymentIntent =
+      '$_apiPrefix/payment/create-payment-intent';
   static const String createOrder = '$_apiPrefix/order/create';
   static const String myOrders = '$_apiPrefix/order/my-orders';
   static const String mySales = '$_apiPrefix/order/my-sales';
@@ -60,6 +65,10 @@ class ApiEndpoints {
     return '${productById(productId)}/with-details';
   }
 
+  static String publicProductWithDetailsById(String productId) {
+    return '$publicProductsWithDetails/${Uri.encodeComponent(productId)}/with-details';
+  }
+
   static const String reports = '$_apiPrefix/reports';
   static const String blocks = '$_apiPrefix/blocks';
   static String blockUser(String userId) {
@@ -75,6 +84,8 @@ class ApiEndpoints {
   static const String profile = '$_apiPrefix/auth/profile';
 
   // Public-only contracts, separate from the authenticated account profile.
-  static String publicUserProfile(String userId) => '$_apiPrefix/users/${Uri.encodeComponent(userId)}/profile';
-  static String publicUserProducts(String userId) => '$_apiPrefix/users/${Uri.encodeComponent(userId)}/products';
+  static String publicUserProfile(String userId) =>
+      '$_apiPrefix/users/${Uri.encodeComponent(userId)}/profile';
+  static String publicUserProducts(String userId) =>
+      '$_apiPrefix/users/${Uri.encodeComponent(userId)}/products';
 }

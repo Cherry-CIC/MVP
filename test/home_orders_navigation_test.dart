@@ -163,7 +163,54 @@ class _ApiServiceMock extends Mock implements ApiService {}
 
 class _FirebaseAuthMock extends Mock implements FirebaseAuth {}
 
-class _FirebaseFirestoreMock extends Mock implements FirebaseFirestore {}
+class _UserFake extends Fake implements User {
+  @override
+  String get uid => 'test-user';
+
+  @override
+  String? get email => 'test@example.com';
+
+  @override
+  String? get displayName => 'Test User';
+
+  @override
+  String? get photoURL => null;
+
+  @override
+  String? get phoneNumber => null;
+}
+
+class _UserDocumentSnapshotFake extends Fake
+    implements DocumentSnapshot<Map<String, dynamic>> {
+  @override
+  bool get exists => false;
+
+  @override
+  Map<String, dynamic>? data() => null;
+}
+
+class _UserDocumentReferenceFake extends Fake
+    implements DocumentReference<Map<String, dynamic>> {
+  @override
+  Future<DocumentSnapshot<Map<String, dynamic>>> get([
+    GetOptions? options,
+  ]) async => _UserDocumentSnapshotFake();
+}
+
+class _UsersCollectionFake extends Fake
+    implements CollectionReference<Map<String, dynamic>> {
+  final _UserDocumentReferenceFake document = _UserDocumentReferenceFake();
+
+  @override
+  DocumentReference<Map<String, dynamic>> doc([String? path]) => document;
+}
+
+class _FirebaseFirestoreFake extends Fake implements FirebaseFirestore {
+  final _UsersCollectionFake users = _UsersCollectionFake();
+
+  @override
+  CollectionReference<Map<String, dynamic>> collection(String path) => users;
+}
 
 class _LoginRepositoryMock extends Mock implements LoginRepository {}
 
@@ -197,10 +244,13 @@ Future<NavigationProvider> _pumpHomePage(
   _OrdersRepositoryStub? ordersRepository,
   List<Category> categories = const [],
   List<Product> Function(String? categoryId)? productsForCategory,
+  bool authenticated = true,
 }) async {
   final navigator = NavigationProvider();
   final orders = ordersRepository ?? _OrdersRepositoryStub();
   final firebaseAuth = _FirebaseAuthMock();
+  final user = _UserFake();
+  when(firebaseAuth.currentUser).thenReturn(authenticated ? user : null);
 
   await tester.pumpWidget(
     MultiProvider(
@@ -256,7 +306,7 @@ Future<NavigationProvider> _pumpHomePage(
             loginRepository: _LoginRepositoryMock(),
             navigator: navigator,
             firebaseAuth: firebaseAuth,
-            firestore: _FirebaseFirestoreMock(),
+            firestore: _FirebaseFirestoreFake(),
             apiService: _ApiServiceMock(),
           ),
         ),

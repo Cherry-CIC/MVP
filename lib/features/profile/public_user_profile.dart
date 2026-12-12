@@ -97,6 +97,11 @@ class _PublicUserProfileState extends State<PublicUserProfile> {
 
   Future<void> _handleFooterTap(BuildContext context, int index) async {
     if (index == CherryNavIndices.give) {
+      if (context.read<FirebaseAuth?>()?.currentUser == null) {
+        await Navigator.of(context).pushNamed(AppRoutes.login);
+        return;
+      }
+
       final posted = await showDialog<bool>(
         context: context,
         builder: (context) => const Dialog.fullscreen(child: DonationPage()),
@@ -292,6 +297,11 @@ class _PublicUserProfileState extends State<PublicUserProfile> {
     BuildContext context,
     _PublicProfileSafetyAction action,
   ) async {
+    if (context.read<FirebaseAuth?>()?.currentUser == null) {
+      await Navigator.of(context).pushNamed(AppRoutes.login);
+      return;
+    }
+
     switch (action) {
       case _PublicProfileSafetyAction.reportUser:
         await _submitReport(context);

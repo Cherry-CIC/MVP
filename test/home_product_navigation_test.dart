@@ -15,6 +15,7 @@ import 'package:cherry_mvp/features/products/product_repository.dart';
 import 'package:cherry_mvp/features/products/product_viewmodel.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -63,6 +64,11 @@ class _DonationRepositoryStub implements IDonationRepository {
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
+class _UserFake extends Fake implements User {
+  @override
+  String get uid => 'buyer-1';
+}
+
 void main() {
   testWidgets('Home opens the selected listing and keeps buyer checkout working', (
     tester,
@@ -91,6 +97,7 @@ void main() {
       MultiProvider(
         providers: [
           Provider<NavigationProvider>.value(value: navigator),
+          Provider<FirebaseAuth>.value(value: _FirebaseAuthFake()),
           ChangeNotifierProvider(
             create: (_) => HomeViewModel(homeRepository: _HomeRepositoryStub()),
           ),
@@ -134,6 +141,11 @@ void main() {
     expect(find.text('Checkout destination'), findsOneWidget);
     expect(checkoutViewModel.basketItems, [same(_selectedProduct)]);
   });
+}
+
+class _FirebaseAuthFake extends Fake implements FirebaseAuth {
+  @override
+  User? get currentUser => _UserFake();
 }
 
 const _firstProduct = Product(
