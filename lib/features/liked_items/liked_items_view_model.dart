@@ -106,7 +106,7 @@ class LikedItemsViewModel extends ChangeNotifier {
       return;
     }
 
-    productViewModel.cacheLikedProducts(result.value ?? const [], read: read, replace: true);
+    productViewModel.cacheLikedProducts(result.value ?? const [], read: read, replace: result is! PartialLikedProducts);
     _products = List.unmodifiable(productViewModel.cachedLikedProducts.where((p) => !_isHidden(p)));
     _status = _products.isEmpty ? LikedItemsStatus.empty : LikedItemsStatus.loaded;
     notifyListeners();

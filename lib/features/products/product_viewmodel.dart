@@ -359,7 +359,7 @@ class ProductViewModel extends ChangeNotifier {
         return Result.failure(result.error ?? 'Unable to restore liked items.');
       }
 
-      cacheLikedProducts(result.value ?? const [], read: read, replace: true);
+      cacheLikedProducts(result.value ?? const [], read: read, replace: result is! PartialLikedProducts);
       return Result.success(null);
     } finally {
       if (_likedProductsHydrationVersion == accountStateVersion) {

@@ -85,6 +85,7 @@ class _PublicProfileRepository implements IPublicUserProfileRepository {
 
 Product _product({
   String id = 'first-listing',
+  int likes = 0,
   String name = 'First jumper',
   String? userId = 'seller-1',
   String? charityId,
@@ -99,7 +100,7 @@ Product _product({
   donation: 20,
   price: 20,
   securityFee: 2,
-  likes: 0,
+  likes: likes,
   number: 1,
   size: 'M',
   postageSizeId: 'small',
@@ -296,9 +297,11 @@ void main() {
 
   testWidgets('nested listing navigation preserves the original detail and seller', (tester) async {
     final firstProduct = _product();
-    final secondProduct = _product(id: 'second-listing', name: 'Second coat');
+    final secondProduct = _product(id: 'second-listing', name: 'Second coat', likes: 4);
     final repository = _PublicProfileRepository(products: [secondProduct]);
     final app = await _pumpApp(tester, repository: repository);
+    final homeProduct = _product(id: secondProduct.id, likes: 3);
+    app.products.beginProductCountRefresh()([homeProduct]);
     app.products.goToProductPage(firstProduct);
     await tester.pumpAndSettle();
     expect(find.text('First jumper'), findsOneWidget);
@@ -308,6 +311,8 @@ void main() {
     await tester.tap(find.byType(SellerListingCard));
     await tester.pumpAndSettle();
     expect(find.text('Second coat'), findsOneWidget);
+    expect(find.text('4'), findsOneWidget);
+    expect(app.products.getLikesCount(homeProduct), 4);
 
     app.navigator.goBack();
     await tester.pumpAndSettle();

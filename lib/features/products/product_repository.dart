@@ -8,6 +8,11 @@ import 'package:cherry_mvp/features/products/deleted_listings.dart';
 
 typedef LikedProductsPageListener = void Function(List<Product> products);
 
+/// Valid rows can restore likes, but missing rows cannot prove an unlike.
+final class PartialLikedProducts extends Result<List<Product>> {
+  PartialLikedProducts(List<Product> products) : super.success(products);
+}
+
 final class ProductLikeUpdate {
   const ProductLikeUpdate({required this.liked, required this.likes});
 
@@ -203,6 +208,7 @@ class ProductRepository {
     try {
       final blockedHydration = blockedUsers?.ensureHydrated();
       final products = <Product>[];
+      var skippedRows = false;
       final seenCursors = <String>{};
       String? cursor;
       do {
@@ -223,11 +229,19 @@ class ProductRepository {
 
         final page = <Product>[];
         for (final productData in productList) {
-          if (productData is! Map) continue;
-          try {
-            page.add(_parseProduct(productData));
-          } catch (_) {
+          if (productData is! Map) {
+            skippedRows = true;
             continue;
+          }
+          try {
+            final product = _parseProduct(productData);
+            if (product.id.trim().isEmpty) {
+              skippedRows = true;
+              continue;
+            }
+            page.add(product);
+          } catch (_) {
+            skippedRows = true;
           }
         }
 
@@ -247,7 +261,8 @@ class ProductRepository {
         cursor = next;
       } while (true);
 
-      return Result.success(_visibleLikedProducts(products));
+      final visible = _visibleLikedProducts(products);
+      return skippedRows ? PartialLikedProducts(visible) : Result.success(visible);
     } catch (_) {
       return Result.failure(_loadFailureMessage);
     }

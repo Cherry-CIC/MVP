@@ -470,6 +470,25 @@ void main() {
       expect(result.value, isNull);
     });
 
+    test('a malformed liked row preserves confirmed hearts until a complete refresh', () async {
+      final api = _RecordingApiService(getPages: [
+        {'data': {'products': [_productJson(id: 'known')]}},
+        {'data': {'products': [
+          {'id': 'known'},
+          _productJson(id: 'other'),
+        ]}},
+        {'data': {'products': []}},
+      ]);
+      final model = ProductViewModel(productRepository: ProductRepository(api), navigator: NavigationProvider());
+      addTearDown(model.dispose);
+      await model.hydrateLikedProducts();
+      await model.hydrateLikedProducts();
+      expect(model.isProductLiked('known'), isTrue);
+      expect(model.isProductLiked('other'), isTrue);
+      await model.hydrateLikedProducts();
+      expect(model.cachedLikedProducts, isEmpty);
+    });
+
     test('skips malformed and duplicate products without failing the page', () async {
       final repository = ProductRepository(
         _RecordingApiService(
