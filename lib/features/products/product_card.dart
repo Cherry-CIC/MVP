@@ -61,6 +61,17 @@ class ProductCard extends StatelessWidget {
     return result.length > 6 ? result.substring(0, 6) : result;
   }
 
+  Future<void> _toggleLike(BuildContext context, ProductViewModel model) async {
+    if (model.isLikeUpdatePending(product.id)) return;
+    final account = model.accountStateVersion;
+    final result = await model.toggleLike(product);
+    if (!result.isSuccess && context.mounted && model.isAccountStateCurrent(account)) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Couldn’t update your like. Please try again.')),
+      );
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     return Consumer<ProductViewModel>(
@@ -122,7 +133,7 @@ class ProductCard extends StatelessWidget {
                               onTap: onLikePressed ??
                                   (isGuest
                                       ? () => GuestLogin.show(context, productId: product.id)
-                                      : () => viewModel.toggleLike(product)),
+                                      : () => _toggleLike(context, viewModel)),
                               child: Material(
                                 borderRadius: BorderRadius.circular(4),
                                 elevation: 2,

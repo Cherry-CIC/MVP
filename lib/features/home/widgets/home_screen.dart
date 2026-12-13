@@ -7,6 +7,7 @@ import 'package:cherry_mvp/features/categories/category_view_model.dart';
 import 'package:cherry_mvp/features/home/home_viewmodel.dart';
 import 'package:cherry_mvp/features/home/widgets/dashboard.dart';
 import 'package:cherry_mvp/features/home/widgets/discover_button.dart';
+import 'package:cherry_mvp/features/products/product_viewmodel.dart';
 import 'package:cherry_mvp/features/search/widgets/search.dart';
 import 'package:provider/provider.dart';
 
@@ -66,7 +67,12 @@ class HomeScreenState extends State<HomeScreen> {
 
     return Scaffold(
       body: RefreshIndicator(
-        onRefresh: () => context.read<HomeViewModel>().refreshProducts(),
+        onRefresh: () async {
+          await Future.wait([
+            context.read<HomeViewModel>().refreshProducts(),
+            context.read<ProductViewModel>().hydrateLikedProducts(),
+          ]);
+        },
         child: NotificationListener<ScrollNotification>(
           onNotification: (notification) {
             if (notification.depth == 0 &&

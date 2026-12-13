@@ -45,6 +45,7 @@ class _PublicUserProfileState extends State<PublicUserProfile> {
 
   void _createViewModel() {
     _viewModel = PublicUserProfileViewModel(
+      beginProductLoad: context.read<ProductViewModel?>()?.beginProductCountRefresh,
       deletedListings: context.read<DeletedListings?>(),
       blockedUsers: context.read<BlockedUsers?>(),
       userId: widget.userId,

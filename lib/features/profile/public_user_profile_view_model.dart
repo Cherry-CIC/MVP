@@ -12,10 +12,12 @@ class PublicUserProfileViewModel extends ChangeNotifier {
   final IPublicUserProfileRepository repository;
   final DeletedListings? deletedListings;
   final BlockedUsers? blockedUsers;
+  final void Function(Iterable<Product>) Function()? beginProductLoad;
 
   PublicUserProfileViewModel({
     required this.userId,
     required this.repository,
+    this.beginProductLoad,
     this.deletedListings,
     this.blockedUsers,
   }) {
@@ -58,13 +60,14 @@ class PublicUserProfileViewModel extends ChangeNotifier {
     }
 
     try {
+      final reconcileCounts = beginProductLoad?.call();
       final result = await repository.fetchProfile(userId);
       if (!_isCurrent(request)) return;
       if (blockedUsers?.contains(userId) == true) {
         _clearProfile();
         _status = PublicProfileStatus.unavailable;
       } else if (result.isSuccess && result.value != null) {
-        _applyPage(result.value!);
+        _applyPage(result.value!, reconcileCounts);
         _status = PublicProfileStatus.ready;
       } else {
         _status = _isUnavailable(result.statusCode) ? PublicProfileStatus.unavailable : PublicProfileStatus.error;
@@ -90,13 +93,14 @@ class PublicUserProfileViewModel extends ChangeNotifier {
     notifyListeners();
 
     try {
+      final reconcileCounts = beginProductLoad?.call();
       final result = await repository.fetchProfile(userId, cursor: cursor);
       if (!_isCurrent(request)) return;
       if (blockedUsers?.contains(userId) == true) {
         _clearProfile();
         _status = PublicProfileStatus.unavailable;
       } else if (result.isSuccess && result.value != null) {
-        _applyPage(result.value!, append: true);
+        _applyPage(result.value!, reconcileCounts, append: true);
         // A repeated cursor must not cause endless requests for the same page.
         if (_nextCursor == cursor) {
           _hasMore = false;
@@ -125,7 +129,11 @@ class PublicUserProfileViewModel extends ChangeNotifier {
     notifyListeners();
   }
 
-  void _applyPage(PublicUserProfilePage page, {bool append = false}) {
+  void _applyPage(
+    PublicUserProfilePage page,
+    void Function(Iterable<Product>)? reconcileCounts, {
+    bool append = false,
+  }) {
     _user = page.user;
     final seenIds = <String>{};
     _products =
@@ -140,6 +148,8 @@ class PublicUserProfileViewModel extends ChangeNotifier {
                   seenIds.add(product.id),
             )
             .toList(growable: false);
+    reconcileCounts?.call(page.products.where((product) =>
+        deletedListings?.contains(product.id) != true && blockedUsers?.contains(product.userId) != true));
     final cursor = page.nextCursor?.trim();
     _nextCursor = cursor == null || cursor.isEmpty ? null : cursor;
     _hasMore = page.hasMore && _nextCursor != null;

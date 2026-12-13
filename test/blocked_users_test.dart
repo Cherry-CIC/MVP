@@ -133,7 +133,7 @@ class _StubProductRepository extends ProductRepository {
   final Future<Result<ProductLikeUpdate>> Function(Product product)? likeHandler;
 
   @override
-  Future<Result<List<Product>>> fetchLikedProducts() async {
+  Future<Result<List<Product>>> fetchLikedProducts({LikedProductsPageListener? onConfirmedPage}) async {
     return Result.success(likedProducts);
   }
 
