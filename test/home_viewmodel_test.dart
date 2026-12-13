@@ -36,7 +36,7 @@ void main() {
             hasMore: false,
           ),
         ),
-        onProductsLoaded: reconciledProducts.addAll,
+        beginProductLoad: () => reconciledProducts.addAll,
       );
 
       await viewModel.fetchProducts();

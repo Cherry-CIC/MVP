@@ -22,15 +22,21 @@ class LoginViewModel extends ChangeNotifier {
     notifyListeners();
   }
 
-  Future<void> login(String email, String password) async {
+  Future<void> login(String email, String password, {ValueChanged<String?>? onSuccess}) async {
     _status = Status.loading;
     notifyListeners();
 
     try {
-      final result = await loginRepository.login(LoginRequest(email: email, password: password));
+      final result = await loginRepository.login(
+        LoginRequest(email: email, password: password),
+      );
       if (result.isSuccess) {
         _status = Status.success;
-        navigator.goBack();
+        if (onSuccess == null) {
+          navigator.goBack();
+        } else {
+          onSuccess(result.value?.uid);
+        }
       } else {
         _status = Status.failure(result.error ?? "");
         SafeLog.event(AppLogEvent.loginFailed, level: SafeLogLevel.warning);
@@ -42,14 +48,17 @@ class LoginViewModel extends ChangeNotifier {
     notifyListeners();
   }
 
-  Future<void> signInWithGoogle() async {
+  Future<void> signInWithGoogle({ValueChanged<String?>? onSuccess}) async {
     _status = Status.loading;
     notifyListeners();
 
     try {
-      final result = await loginRepository.signInWithSocial(SocialLoginType.google);
+      final result = await loginRepository.signInWithSocial(
+        SocialLoginType.google,
+      );
       if (result.isSuccess) {
         _status = Status.success;
+        onSuccess?.call(result.value?.uid);
       } else {
         _status = Status.failure(result.error ?? "");
         SafeLog.event(AppLogEvent.loginFailed, level: SafeLogLevel.warning);
@@ -62,15 +71,18 @@ class LoginViewModel extends ChangeNotifier {
     notifyListeners();
   }
 
-  Future<void> signInWithApple() async {
+  Future<void> signInWithApple({ValueChanged<String?>? onSuccess}) async {
     _status = Status.loading;
     notifyListeners();
 
     try {
-      final result = await loginRepository.signInWithSocial(SocialLoginType.apple);
+      final result = await loginRepository.signInWithSocial(
+        SocialLoginType.apple,
+      );
 
       if (result.isSuccess) {
         _status = Status.success;
+        onSuccess?.call(result.value?.uid);
       } else {
         _status = Status.failure(result.error ?? "");
         SafeLog.event(AppLogEvent.loginFailed, level: SafeLogLevel.warning);

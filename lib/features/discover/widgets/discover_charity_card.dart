@@ -1,6 +1,8 @@
 import 'dart:async';
 import 'dart:math' as math;
 
+import 'package:cherry_mvp/features/login/guest_login.dart';
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:cherry_mvp/core/config/app_strings.dart';
 import 'package:cherry_mvp/core/router/nav_provider.dart';
 import 'package:cherry_mvp/features/charity_page/charity_model.dart';
@@ -88,17 +90,21 @@ class DiscoverCharityCardState extends State<DiscoverCharityCard> {
       fallback: widget.likes,
     );
     final epoch = DateTime.fromMillisecondsSinceEpoch(0, isUtc: true);
-    final result = await productViewModel.toggleCharityLike(
-      Charity(
-        id: resolvedId,
-        name: widget.title,
-        imageUrl: widget.logoPath ?? widget.imagePath,
-        description: widget.description,
-        likes: currentLikes,
-        createdAt: epoch,
-        updatedAt: epoch,
-      ),
+    final charity = Charity(
+      id: resolvedId,
+      name: widget.title,
+      imageUrl: widget.logoPath ?? widget.imagePath,
+      description: widget.description,
+      likes: currentLikes,
+      createdAt: epoch,
+      updatedAt: epoch,
     );
+    final auth = context.read<FirebaseAuth?>();
+    if (auth != null && auth.currentUser == null) {
+      GuestLogin.show(context, charity: charity);
+      return;
+    }
+    final result = await productViewModel.toggleCharityLike(charity);
     if (!result.isSuccess && mounted) {
       final message = result.error ?? 'Unable to update this liked charity.';
       final messenger = ScaffoldMessenger.maybeOf(context);

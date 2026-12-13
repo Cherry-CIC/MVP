@@ -15,6 +15,7 @@ import 'package:mockito/mockito.dart';
 import 'package:provider/provider.dart';
 
 import 'support/public_profile_fixtures.dart';
+import 'support/test_firebase_auth.dart';
 
 class _MockFirebaseAuth extends Mock implements FirebaseAuth {}
 
@@ -247,7 +248,7 @@ void main() {
                   (_, _) => Result.success(publicProfilePage()),
                 ),
               ),
-              Provider<FirebaseAuth>.value(value: _MockFirebaseAuth()),
+              Provider<FirebaseAuth>.value(value: TestFirebaseAuth()),
             ],
             child: MaterialApp(
               navigatorKey: navigator.navigatorKey,

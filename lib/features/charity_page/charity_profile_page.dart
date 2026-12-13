@@ -1,3 +1,4 @@
+import 'package:cherry_mvp/features/login/guest_login.dart';
 import 'package:cherry_mvp/core/config/app_colors.dart';
 import 'package:cherry_mvp/core/config/app_images.dart';
 import 'package:cherry_mvp/core/config/app_strings.dart';
@@ -16,6 +17,7 @@ import 'package:cherry_mvp/features/products/product_card.dart';
 import 'package:cherry_mvp/features/products/product_viewmodel.dart';
 import 'package:cherry_mvp/features/products/widgets/charity_details_dialog.dart';
 import 'package:cherry_mvp/features/products/widgets/product_safety_actions.dart';
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
@@ -57,6 +59,7 @@ class _CharityProfilePageState extends State<CharityProfilePage> {
     _viewModel = CharityProfileViewModel(
       args: widget.args,
       repository: repo,
+      beginProductLoad: _maybeRead<ProductViewModel>()?.beginProductCountRefresh,
       deletedListings: _maybeRead<DeletedListings>(),
       blockedUsers: _maybeRead<BlockedUsers>(),
     );
@@ -388,6 +391,11 @@ class _CharityProfilePageState extends State<CharityProfilePage> {
   }
 
   Future<void> _openCreateListing(BuildContext context) async {
+    if (context.read<FirebaseAuth?>()?.currentUser == null) {
+      GuestLogin.show(context);
+      return;
+    }
+
     final charity = _viewModel.charity;
     final navigator = _maybeRead<NavigationProvider>();
     final dynamic posted;
@@ -410,6 +418,11 @@ class _CharityProfilePageState extends State<CharityProfilePage> {
     BuildContext context,
     CharitySafetyMenuAction action,
   ) async {
+    if (context.read<FirebaseAuth?>()?.currentUser == null) {
+      GuestLogin.show(context);
+      return;
+    }
+
     final charityId = CharityProfileArgs.safeIdentifier(
       _viewModel.charity?.id ?? widget.args.charityId,
     );
