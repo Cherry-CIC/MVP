@@ -6,10 +6,12 @@ import 'package:cherry_mvp/features/products/product_card.dart';
 import 'package:cherry_mvp/features/products/product_repository.dart';
 import 'package:cherry_mvp/features/products/product_viewmodel.dart';
 import 'package:cherry_mvp/features/products/widgets/product_header_carousel.dart';
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
 
+import 'support/test_firebase_auth.dart';
 import 'support/unexpected_api_service.dart';
 
 class _LikeRepository extends ProductRepository {
@@ -92,8 +94,11 @@ void main() {
       addTearDown(tester.view.resetPhysicalSize);
       addTearDown(tester.view.resetDevicePixelRatio);
       await tester.pumpWidget(
-        ChangeNotifierProvider<ProductViewModel>.value(
-          value: viewModel,
+        MultiProvider(
+          providers: [
+            Provider<FirebaseAuth>.value(value: TestFirebaseAuth()),
+            ChangeNotifierProvider<ProductViewModel>.value(value: viewModel),
+          ],
           child: MaterialApp(
             home: Scaffold(
               body: surface == 'card'

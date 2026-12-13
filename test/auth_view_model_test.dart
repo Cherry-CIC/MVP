@@ -122,6 +122,7 @@ void main() {
   setUp(() {
     SharedPreferences.setMockInitialValues(<String, Object>{
       'account-a-preference': 'private value',
+      'welcome_seen': true,
     });
   });
 
@@ -155,6 +156,7 @@ void main() {
     );
 
     await authViewModel.logout(context);
+    expect((await SharedPreferences.getInstance()).getBool('welcome_seen'), isTrue);
 
     expect(productViewModel.cachedLikedProducts, isEmpty);
     expect(
@@ -184,6 +186,7 @@ void main() {
     );
 
     final result = await authViewModel.deleteAccount();
+    expect((await SharedPreferences.getInstance()).getBool('welcome_seen'), isNull);
 
     expect(result.isSuccess, isTrue);
     expect(productViewModel.cachedLikedProducts, isEmpty);

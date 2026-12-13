@@ -1,6 +1,8 @@
 import 'dart:async';
 
 import 'package:cherry_mvp/core/config/app_images.dart';
+import 'package:cherry_mvp/core/config/app_strings.dart';
+import 'package:cherry_mvp/features/welcome/widgets/auth_gate.dart';
 import 'package:cherry_mvp/core/models/category.dart';
 import 'package:cherry_mvp/core/models/product.dart';
 import 'package:cherry_mvp/core/router/nav_provider.dart';
@@ -26,6 +28,9 @@ import 'package:cherry_mvp/features/home/widgets/bottom_nav_bar.dart';
 import 'package:cherry_mvp/features/home/widgets/discover_button.dart';
 import 'package:cherry_mvp/features/home/widgets/home_screen.dart';
 import 'package:cherry_mvp/features/login/login_repository.dart';
+import 'package:cherry_mvp/features/login/login_viewmodel.dart';
+import 'package:cherry_mvp/features/notifications/notifications_repository.dart';
+import 'package:cherry_mvp/features/notifications/notifications_view_model.dart';
 import 'package:cherry_mvp/features/orders/models/order_summary.dart';
 import 'package:cherry_mvp/features/orders/orders_repository.dart';
 import 'package:cherry_mvp/features/orders/widgets/delivery_reminder_host.dart';
@@ -69,6 +74,15 @@ class _HomeRepositoryStub implements IHomeRepository {
       ),
     );
   }
+}
+
+class _NotificationsStub extends Fake implements INotificationsRepository {
+  @override
+  Future<Result<NotificationPageResult>> fetchNotifications({String? cursor}) async =>
+      Result.success(const NotificationPageResult(notifications: [], nextCursor: null, hasMore: false));
+
+  @override
+  Future<Result<int>> fetchUnreadCount() async => Result.success(0);
 }
 
 class _OrdersRepositoryStub extends Fake implements IOrdersRepository {
@@ -161,9 +175,59 @@ class _NavigationObserver extends NavigatorObserver {
 
 class _ApiServiceMock extends Mock implements ApiService {}
 
-class _FirebaseAuthMock extends Mock implements FirebaseAuth {}
+class _FirebaseAuthMock extends Mock implements FirebaseAuth {
+  @override
+  Stream<User?> userChanges() => Stream.value(currentUser);
+}
 
-class _FirebaseFirestoreMock extends Mock implements FirebaseFirestore {}
+class _UserFake extends Fake implements User {
+  @override
+  String get uid => 'test-user';
+
+  @override
+  String? get email => 'test@example.com';
+
+  @override
+  String? get displayName => 'Test User';
+
+  @override
+  String? get photoURL => null;
+
+  @override
+  String? get phoneNumber => null;
+}
+
+class _UserDocumentSnapshotFake extends Fake
+    implements DocumentSnapshot<Map<String, dynamic>> {
+  @override
+  bool get exists => false;
+
+  @override
+  Map<String, dynamic>? data() => null;
+}
+
+class _UserDocumentReferenceFake extends Fake
+    implements DocumentReference<Map<String, dynamic>> {
+  @override
+  Future<DocumentSnapshot<Map<String, dynamic>>> get([
+    GetOptions? options,
+  ]) async => _UserDocumentSnapshotFake();
+}
+
+class _UsersCollectionFake extends Fake
+    implements CollectionReference<Map<String, dynamic>> {
+  final _UserDocumentReferenceFake document = _UserDocumentReferenceFake();
+
+  @override
+  DocumentReference<Map<String, dynamic>> doc([String? path]) => document;
+}
+
+class _FirebaseFirestoreFake extends Fake implements FirebaseFirestore {
+  final _UsersCollectionFake users = _UsersCollectionFake();
+
+  @override
+  CollectionReference<Map<String, dynamic>> collection(String path) => users;
+}
 
 class _LoginRepositoryMock extends Mock implements LoginRepository {}
 
@@ -197,20 +261,26 @@ Future<NavigationProvider> _pumpHomePage(
   _OrdersRepositoryStub? ordersRepository,
   List<Category> categories = const [],
   List<Product> Function(String? categoryId)? productsForCategory,
+  bool authenticated = true,
+  bool startAtGate = false,
 }) async {
   final navigator = NavigationProvider();
   final orders = ordersRepository ?? _OrdersRepositoryStub();
   final firebaseAuth = _FirebaseAuthMock();
+  final user = _UserFake();
+  when(firebaseAuth.currentUser).thenReturn(authenticated ? user : null);
 
   await tester.pumpWidget(
     MultiProvider(
       providers: [
         Provider<NavigationProvider>.value(value: navigator),
         Provider<FirebaseAuth>.value(value: firebaseAuth),
+        ChangeNotifierProvider(create: (_) => LoginViewModel(loginRepository: _LoginRepositoryMock(), navigator: navigator)),
         Provider<IPublicUserProfileRepository>(
           create: (_) => _PublicProfileRepositoryStub(),
         ),
         Provider<IOrdersRepository>.value(value: orders),
+        ChangeNotifierProvider(create: (_) => NotificationsViewModel(repository: _NotificationsStub())),
         ChangeNotifierProvider(create: (_) => SearchController()),
         Provider<ProductRepository>(create: (_) => _ProductRepositoryStub()),
         ChangeNotifierProvider(
@@ -256,7 +326,7 @@ Future<NavigationProvider> _pumpHomePage(
             loginRepository: _LoginRepositoryMock(),
             navigator: navigator,
             firebaseAuth: firebaseAuth,
-            firestore: _FirebaseFirestoreMock(),
+            firestore: _FirebaseFirestoreFake(),
             apiService: _ApiServiceMock(),
           ),
         ),
@@ -264,8 +334,11 @@ Future<NavigationProvider> _pumpHomePage(
       child: MaterialApp(
         navigatorKey: navigator.navigatorKey,
         navigatorObservers: [?observer],
+        routes: {AppRoutes.login: (_) => const Scaffold(body: Text('Login'))},
         onGenerateRoute: AppRoutes.generateRoute,
-        home: ordersRepository == null
+        home: startAtGate
+            ? const AuthGate()
+            : ordersRepository == null
             ? const HomePage()
             : DeliveryReminderHost(
                 userId: 'buyer',
@@ -286,6 +359,52 @@ Future<void> _openOrders(WidgetTester tester) async {
 }
 
 void main() {
+  testWidgets('signed-out visitors can browse and skip welcome on their next visit', (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    await _pumpHomePage(tester, authenticated: false, startAtGate: true);
+    expect(find.text(AppStrings.browseAsGuest), findsOneWidget);
+    await tester.tap(find.text(AppStrings.browseAsGuest));
+    await tester.pumpAndSettle();
+    expect(find.byType(HomeScreen), findsOneWidget);
+    await tester.pumpWidget(const SizedBox.shrink());
+    await _pumpHomePage(tester, authenticated: false, startAtGate: true);
+    expect(find.byType(HomeScreen), findsOneWidget);
+    expect(find.text(AppStrings.browseAsGuest), findsNothing);
+  });
+
+  testWidgets('guests can cancel protected tabs and return to their previous tab', (tester) async {
+    final nav = await _pumpHomePage(tester, authenticated: false);
+    for (final tab in ['Give', 'Inbox', 'Profile']) {
+      await tester.tap(find.text(tab));
+      await tester.pumpAndSettle();
+      expect(find.text('Login'), findsOneWidget);
+      nav.goBack();
+      await tester.pumpAndSettle();
+      expect(tester.widget<BottomNavigationBar>(find.byType(BottomNavigationBar)).currentIndex, CherryNavIndices.home);
+    }
+    await tester.tap(find.text('Discover'));
+    await tester.pumpAndSettle();
+    await tester.drag(find.byType(PageView), const Offset(-550, 0));
+    await tester.pumpAndSettle();
+    expect(find.text('Login'), findsOneWidget);
+    nav.goBack();
+    await tester.pumpAndSettle();
+    expect(find.byType(DiscoverPage), findsOneWidget);
+    expect(tester.widget<BottomNavigationBar>(find.byType(BottomNavigationBar)).currentIndex, CherryNavIndices.discover);
+  });
+
+  testWidgets('the Discover charity heart asks guests to sign in', (tester) async {
+    await _pumpHomePage(tester, authenticated: false);
+    await tester.tap(find.text('Discover'));
+    await tester.pumpAndSettle();
+    final like = find.byKey(const ValueKey('discover-charity-like-WaterAid'));
+    await tester.ensureVisible(like);
+    await tester.pumpAndSettle();
+    await tester.tap(like);
+    await tester.pumpAndSettle();
+    expect(find.text('Login'), findsOneWidget);
+  });
+
   testWidgets('timer sits above Home navigation and clears after confirming in My Orders', (tester) async {
     SharedPreferences.setMockInitialValues({
       'deliveryReminder.buyer': ['a'],
@@ -472,7 +591,7 @@ void main() {
     navigator.goBack(true);
     await tester.pumpAndSettle();
 
-    expect(tester.widget<BottomNavigationBar>(find.byType(BottomNavigationBar)).currentIndex, 3);
+    expect(tester.widget<BottomNavigationBar>(find.byType(BottomNavigationBar)).currentIndex, CherryNavIndices.profile);
     expect(find.byKey(const ValueKey('new-listing')), findsOneWidget);
     expect(tester.state(find.byType(HomePage)), same(originalHome));
     expect(find.byType(DonationPage), findsNothing);
@@ -566,7 +685,7 @@ void main() {
     expect(find.byType(BottomNavigationBar), findsOneWidget);
     expect(
       tester.widget<BottomNavigationBar>(find.byType(BottomNavigationBar)).currentIndex,
-      3,
+      CherryNavIndices.profile,
     );
   });
 

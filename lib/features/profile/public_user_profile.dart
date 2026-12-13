@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:cherry_mvp/features/login/guest_login.dart';
 import 'package:cherry_mvp/core/config/app_strings.dart';
 import 'package:cherry_mvp/core/config/feature_flags.dart';
 import 'package:cherry_mvp/core/router/nav_provider.dart';
@@ -96,6 +97,13 @@ class _PublicUserProfileState extends State<PublicUserProfile> {
   }
 
   Future<void> _handleFooterTap(BuildContext context, int index) async {
+    final protectedTab = index == CherryNavIndices.give ||
+        index == CherryNavIndices.profile ||
+        (FeatureFlags.showInbox && index == CherryNavIndices.inbox);
+    if (protectedTab && context.read<FirebaseAuth?>()?.currentUser == null) {
+      GuestLogin.show(context);
+      return;
+    }
     if (index == CherryNavIndices.give) {
       final posted = await showDialog<bool>(
         context: context,
@@ -292,6 +300,11 @@ class _PublicUserProfileState extends State<PublicUserProfile> {
     BuildContext context,
     _PublicProfileSafetyAction action,
   ) async {
+    if (context.read<FirebaseAuth?>()?.currentUser == null) {
+      GuestLogin.show(context);
+      return;
+    }
+
     switch (action) {
       case _PublicProfileSafetyAction.reportUser:
         await _submitReport(context);
