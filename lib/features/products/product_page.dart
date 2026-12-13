@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:cherry_mvp/features/login/guest_login.dart';
 import 'package:cherry_mvp/features/shared_widgets/bottom_cta.dart';
 import 'package:cherry_mvp/features/products/blocked_users.dart';
 import 'package:cherry_mvp/features/products/deleted_listings.dart';
@@ -8,6 +9,7 @@ import 'package:cherry_mvp/features/products/request_listing_deletion.dart';
 import 'package:cherry_mvp/features/products/widgets/listing_actions_menu.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:cherry_mvp/core/config/feature_flags.dart';
 import 'package:cherry_mvp/core/config/app_images.dart';
 import 'package:cherry_mvp/core/config/app_strings.dart';
@@ -54,6 +56,7 @@ class _ProductPageState extends State<ProductPage> {
   Future<PublicUser?>? _sellerLoad;
   bool _sellerBlocked = false;
   int _productGeneration = 0;
+  late int _accountVersion;
 
   static bool _needsDetailHydration(Product? product) {
     if (product == null || product.charity != null) {
@@ -73,7 +76,9 @@ class _ProductPageState extends State<ProductPage> {
       _initialSelectedProduct = context.read<ProductViewModel>().product;
     }
     final blockedUsers = context.read<BlockedUsers?>();
-    if (blockedUsers != null && !blockedUsers.isHydrated) {
+    if (context.read<FirebaseAuth?>()?.currentUser != null &&
+        blockedUsers != null &&
+        !blockedUsers.isHydrated) {
       unawaited(blockedUsers.ensureHydrated());
     }
     _loadProduct();
@@ -106,8 +111,10 @@ class _ProductPageState extends State<ProductPage> {
     return result;
   }
 
-  void _loadProduct() {
-    final productId = widget.productId;
+  void _loadProduct({String? reloadId}) {
+    final products = context.read<ProductViewModel>();
+    _accountVersion = products.accountStateVersion;
+    final productId = reloadId ?? widget.productId;
     _requestedProductId = productId;
     _hydratedDetailsRequestId = null;
     _hydratedProduct = null;
@@ -172,6 +179,14 @@ class _ProductPageState extends State<ProductPage> {
   Widget build(BuildContext context) {
     final productViewModel = context.watch<ProductViewModel>();
     final baseFallbackProduct = widget.product ?? _initialSelectedProduct ?? productViewModel.product;
+    // A guest snapshot cannot authorise buyer actions after sign-in. Wait for
+    // the new session's details and block list, even for a route opened by card.
+    if (_accountVersion != productViewModel.accountStateVersion) {
+      _productGeneration++;
+      _sellerBlocked = false;
+      _sellerLoad = null;
+      _loadProduct(reloadId: widget.productId ?? baseFallbackProduct?.id);
+    }
     final deleted = context.watch<DeletedListings?>();
     final blockedUsers = context.watch<BlockedUsers?>();
     if (_productLoad == null) {
@@ -284,6 +299,7 @@ class _ProductPageState extends State<ProductPage> {
         (FeatureFlags.showDonorDiscounts || (canBuy && FeatureFlags.showOtherCharityRequests));
     final sellerLoad = _sellerFuture(context, sellerId);
     final canUseSafetyActions = !isOwnListing && sellerId != null && sellerId.isNotEmpty;
+    final isGuest = context.read<FirebaseAuth?>()?.currentUser == null;
 
     return Scaffold(
       bottomNavigationBar: !canBuy
@@ -293,6 +309,10 @@ class _ProductPageState extends State<ProductPage> {
               text: AppStrings.productPageBuyNow,
               textStyle: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
               onPressed: () {
+                if (isGuest) {
+                  _openLogin(context);
+                  return;
+                }
                 checkoutViewModel.clearBasket();
                 if (!checkoutViewModel.addItem(displayedProduct)) {
                   return;
@@ -307,6 +327,7 @@ class _ProductPageState extends State<ProductPage> {
           ProductHeaderCarousel(
             displayedProduct,
             canLike: !isOwnListing,
+            onLike: isGuest ? () => GuestLogin.show(context, productId: displayedProduct.id) : null,
             ownerActions: canEdit || canDelete
                 ? ListingActionsMenu(
                     listingName: displayedProduct.name,
@@ -351,6 +372,7 @@ class _ProductPageState extends State<ProductPage> {
                         : () => context.read<NavigationProvider>().openPublicUserProfile(sellerId),
                     profileImage: profileImageUrl == null ? null : NetworkImage(profileImageUrl),
                     showAskSeller: canBuy,
+                    onAskSeller: isGuest ? () => _openLogin(context) : null,
                     user: UserInformation(
                       username: sellerUsername,
                       location: '',
@@ -459,6 +481,10 @@ class _ProductPageState extends State<ProductPage> {
     return _sellerLoad!;
   }
 
+  void _openLogin(BuildContext context) {
+    GuestLogin.show(context);
+  }
+
   void _refreshProduct(String productId) {
     if (!mounted) return;
     setState(() {
@@ -520,6 +546,10 @@ class _ProductPageState extends State<ProductPage> {
     Product product,
     String sellerId,
   ) async {
+    if (context.read<FirebaseAuth?>()?.currentUser == null) {
+      _openLogin(context);
+      return;
+    }
     switch (action) {
       case ProductSafetyMenuAction.reportProduct:
         await _submitReport(

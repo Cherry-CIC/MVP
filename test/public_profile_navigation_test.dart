@@ -24,12 +24,10 @@ import 'package:cherry_mvp/features/shared_widgets/bottom_cta.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:mockito/mockito.dart';
 import 'package:provider/provider.dart';
 
 import 'support/unexpected_api_service.dart';
-
-class _MockFirebaseAuth extends Mock implements FirebaseAuth {}
+import 'support/test_firebase_auth.dart';
 
 class _RecordingNavigationProvider extends NavigationProvider {
   final calls = <({String route, Object? arguments})>[];
@@ -136,6 +134,7 @@ Future<({NavigationProvider navigator, ProductViewModel products, CheckoutViewMo
   WidgetTester tester, {
   required _PublicProfileRepository repository,
   ApiService apiService = const UnexpectedApiService(),
+  TestFirebaseAuth? session,
   Widget home = const Scaffold(body: Text('Home')),
 }) async {
   tester.view.physicalSize = const Size(800, 1600);
@@ -143,8 +142,10 @@ Future<({NavigationProvider navigator, ProductViewModel products, CheckoutViewMo
   addTearDown(tester.view.resetPhysicalSize);
   addTearDown(tester.view.resetDevicePixelRatio);
   final navigator = NavigationProvider();
+  final auth = session ?? TestFirebaseAuth();
   final products = ProductViewModel(
-    productRepository: ProductRepository(apiService),
+    currentUserIdProvider: () => auth.currentUser?.uid,
+    productRepository: ProductRepository(apiService, firebaseAuth: auth, guestBrowsingEnabled: true),
     navigator: navigator,
   );
   final checkout = CheckoutViewModel(
@@ -159,7 +160,7 @@ Future<({NavigationProvider navigator, ProductViewModel products, CheckoutViewMo
       providers: [
         Provider<NavigationProvider>.value(value: navigator),
         Provider<IPublicUserProfileRepository>.value(value: repository),
-        Provider<FirebaseAuth>.value(value: _MockFirebaseAuth()),
+        Provider<FirebaseAuth>.value(value: auth),
         ChangeNotifierProvider<ProductViewModel>.value(value: products),
         ChangeNotifierProvider<CheckoutViewModel>.value(value: checkout),
       ],
@@ -176,6 +177,32 @@ Future<({NavigationProvider navigator, ProductViewModel products, CheckoutViewMo
 }
 
 void main() {
+  testWidgets('guest details cannot be bought until the new account reloads them', (tester) async {
+    final auth = TestFirebaseAuth(null);
+    final product = _product();
+    final reload = Completer<Result<dynamic>>();
+    final api = _StubProductDetailsApiService((endpoint) async {
+      if (endpoint == ApiEndpoints.publicProductWithDetailsById(product.id)) {
+        return Result.success({'success': true, 'data': product.toJson()});
+      }
+      return reload.future;
+    });
+    final app = await _pumpApp(tester, repository: _PublicProfileRepository(), session: auth, apiService: api);
+    app.navigator.navigateTo(AppRoutes.product, arguments: {'productId': product.id});
+    await tester.pumpAndSettle();
+    expect(find.text(AppStrings.productPageBuyNow), findsOneWidget);
+    auth.currentUser = TestUser('buyer-1');
+    app.products.clearUserState();
+    await tester.pump();
+    expect(api.requestedEndpoints.last, ApiEndpoints.productWithDetailsById(product.id));
+    expect(find.text(AppStrings.productPageBuyNow), findsNothing);
+    reload.complete(Result.failure('Unable to check blocked sellers'));
+    await tester.pumpAndSettle();
+    expect(find.text(AppStrings.productPageLoadFailed), findsOneWidget);
+    expect(find.text(AppStrings.productPageBuyNow), findsNothing);
+  });
+
+
   test('shared profile navigation trims the user ID', () async {
     final navigator = _RecordingNavigationProvider();
     await navigator.openPublicUserProfile('  seller-1  ');

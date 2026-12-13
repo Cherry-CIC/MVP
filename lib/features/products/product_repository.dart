@@ -5,6 +5,7 @@ import 'package:cherry_mvp/core/utils/result.dart';
 import 'package:cherry_mvp/features/charity_page/charity_model.dart';
 import 'package:cherry_mvp/features/products/blocked_users.dart';
 import 'package:cherry_mvp/features/products/deleted_listings.dart';
+import 'package:firebase_auth/firebase_auth.dart';
 
 typedef LikedProductsPageListener = void Function(List<Product> products);
 
@@ -33,18 +34,39 @@ final class CharityLikeUpdate {
 }
 
 class ProductRepository {
-  ProductRepository(this._apiService, {this.deletedListings, this.blockedUsers});
+  ProductRepository(
+    this._apiService, {
+    this.deletedListings,
+    this.blockedUsers,
+    FirebaseAuth? firebaseAuth,
+    bool guestBrowsingEnabled = false,
+  })  : _firebaseAuth = firebaseAuth,
+        _guestBrowsingEnabled = guestBrowsingEnabled;
 
   static const int _likedProductsPageLimit = 50;
   static const int _likedCharitiesPageLimit = 50;
-  static const String _loadFailureMessage = 'We couldn’t load your liked items.';
-  static const String _loadCharitiesFailureMessage = 'We couldn’t load your liked charities.';
+  static const String _loadFailureMessage =
+      'We couldn’t load your liked items.';
+  static const String _loadCharitiesFailureMessage =
+      'We couldn’t load your liked charities.';
 
   final ApiService _apiService;
   final DeletedListings? deletedListings;
   final BlockedUsers? blockedUsers;
+  final FirebaseAuth? _firebaseAuth;
+  final bool _guestBrowsingEnabled;
 
-  Future<Result<Product>> fetchProduct(String productId) async {
+  bool get _isGuest => _guestBrowsingEnabled &&
+      (_firebaseAuth ?? FirebaseAuth.instance).currentUser == null;
+
+  Future<Result<Product>> fetchProduct(String productId) =>
+      _fetchProduct(productId, publicOnly: false);
+
+  // Recheck availability after sign-in, including the buyer's block list.
+  Future<Result<Product>> fetchPublicProduct(String productId) =>
+      _fetchProduct(productId, publicOnly: true);
+
+  Future<Result<Product>> _fetchProduct(String productId, {required bool publicOnly}) async {
     final validationError = _validateProductId(productId);
     if (validationError != null) {
       return Result.failure(validationError);
@@ -56,9 +78,12 @@ class ProductRepository {
     const failureMessage = 'We couldn’t load this listing.';
 
     try {
-      final blockedHydration = blockedUsers?.ensureHydrated();
+      final isGuest = _isGuest;
+      final blockedHydration = isGuest ? null : blockedUsers?.ensureHydrated();
       final result = await _apiService.get<dynamic>(
-        ApiEndpoints.productWithDetailsById(productId),
+        isGuest || publicOnly
+            ? ApiEndpoints.publicProductWithDetailsById(productId)
+            : ApiEndpoints.productWithDetailsById(productId),
       );
       if (blockedHydration != null) {
         await blockedHydration;
@@ -67,7 +92,7 @@ class ProductRepository {
       if (deletedListings?.contains(productId) ?? false) {
         return _deletedListingFailure();
       }
-      if (blockedUsers != null && !blockedUsers!.isAuthoritative) {
+      if (!isGuest && blockedUsers != null && !blockedUsers!.isAuthoritative) {
         return Result.failure(failureMessage);
       }
       if (!result.isSuccess) {
@@ -93,7 +118,7 @@ class ProductRepository {
       if (product.id != productId || (product.userId?.trim().isEmpty ?? true)) {
         return Result.failure(failureMessage);
       }
-      if (blockedUsers?.contains(product.userId) ?? false) {
+      if (!isGuest && (blockedUsers?.contains(product.userId) ?? false)) {
         return _deletedListingFailure();
       }
 
@@ -122,7 +147,9 @@ class ProductRepository {
         );
       }
       final response = result.value;
-      if (result.statusCode != 200 || response is! Map || response['success'] != true) {
+      if (result.statusCode != 200 ||
+          response is! Map ||
+          response['success'] != true) {
         return Result.failure(failureMessage, statusCode: result.statusCode);
       }
       // The deletion response deliberately contains data:null. Recording the
@@ -179,6 +206,7 @@ class ProductRepository {
   }
 
   Future<Result<List<Charity>>> fetchLikedCharities() async {
+    if (_isGuest) return Result.success(const []);
     try {
       final result = await _apiService.get<dynamic>(
         ApiEndpoints.likedCharities,
@@ -205,6 +233,7 @@ class ProductRepository {
   }
 
   Future<Result<List<Product>>> fetchLikedProducts({LikedProductsPageListener? onConfirmedPage}) async {
+    if (_isGuest) return Result.success(const []);
     try {
       final blockedHydration = blockedUsers?.ensureHydrated();
       final products = <Product>[];
@@ -283,6 +312,7 @@ class ProductRepository {
     String productId, {
     required bool liked,
   }) async {
+    if (_isGuest) return Result.failure('Please log in to save likes.');
     final validationError = _validateProductId(productId);
     if (validationError != null) {
       return Result.failure(validationError);
@@ -326,6 +356,7 @@ class ProductRepository {
     String charityId, {
     required bool liked,
   }) async {
+    if (_isGuest) return Result.failure('Please log in to save likes.');
     final validationError = _validateCharityId(charityId);
     if (validationError != null) {
       return Result.failure(validationError);
@@ -361,17 +392,15 @@ class ProductRepository {
 
       Charity? parsedCharity;
       try {
-        parsedCharity = Charity.fromJson(Map<String, dynamic>.from(responseData));
+        parsedCharity = Charity.fromJson(
+          Map<String, dynamic>.from(responseData),
+        );
       } catch (_) {
         parsedCharity = null;
       }
 
       return Result.success(
-        CharityLikeUpdate(
-          liked: liked,
-          likes: likes,
-          charity: parsedCharity,
-        ),
+        CharityLikeUpdate(liked: liked, likes: likes, charity: parsedCharity),
       );
     } catch (_) {
       return Result.failure(failureMessage);

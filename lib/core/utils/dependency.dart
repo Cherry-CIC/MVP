@@ -79,9 +79,8 @@ List<SingleChildWidget> buildProviders(SharedPreferences prefs) {
       dispose: (_, service) => service.dispose(),
     ),
     Provider<SafetyRepository>(
-      create: (context) => SafetyRepository(
-        Provider.of<ApiService>(context, listen: false),
-      ),
+      create: (context) =>
+          SafetyRepository(Provider.of<ApiService>(context, listen: false)),
     ),
     ChangeNotifierProvider<BlockedUsers>(
       create: (context) {
@@ -142,21 +141,23 @@ List<SingleChildWidget> buildProviders(SharedPreferences prefs) {
           return HomeRepository(
             Provider.of<ApiService>(context, listen: false),
             currentUserIdProvider: () => firebaseAuth.currentUser?.uid,
+            guestBrowsingEnabled: true,
           );
         }
       },
     ),
     Provider<DiscoverRepository>(create: (context) => DiscoverRepository()),
     Provider<CharitySearch>(
-      create: (context) => CharitySearch(
-        discoverRepository: context.read<DiscoverRepository>(),
-      ),
+      create: (context) =>
+          CharitySearch(discoverRepository: context.read<DiscoverRepository>()),
     ),
     Provider<ProductRepository>(
       create: (context) => ProductRepository(
         context.read<ApiService>(),
         deletedListings: context.read<DeletedListings>(),
         blockedUsers: context.read<BlockedUsers>(),
+        firebaseAuth: context.read<FirebaseAuth>(),
+        guestBrowsingEnabled: true,
       ),
     ),
     Provider<IEditListingRepository>(
@@ -198,7 +199,8 @@ List<SingleChildWidget> buildProviders(SharedPreferences prefs) {
       },
     ),
     Provider<IOrdersRepository>(
-      create: (context) => OrdersRepository(Provider.of<ApiService>(context, listen: false)),
+      create: (context) =>
+          OrdersRepository(Provider.of<ApiService>(context, listen: false)),
     ),
     Provider<ISalesRepository>(
       create: (context) => SalesRepository(Provider.of<ApiService>(context, listen: false)),
@@ -236,6 +238,8 @@ List<SingleChildWidget> buildProviders(SharedPreferences prefs) {
     Provider<ICharityProfileRepository>(
       create: (context) => CharityProfileRepository(
         Provider.of<ApiService>(context, listen: false),
+        firebaseAuth: Provider.of<FirebaseAuth>(context, listen: false),
+        guestBrowsingEnabled: true,
       ),
     ),
     ChangeNotifierProvider<LoginViewModel>(
@@ -270,12 +274,10 @@ List<SingleChildWidget> buildProviders(SharedPreferences prefs) {
           context,
           listen: false,
         ),
-        safetyRepository: Provider.of<SafetyRepository>(
-          context,
-          listen: false,
-        ),
+        safetyRepository: Provider.of<SafetyRepository>(context, listen: false),
         navigator: Provider.of<NavigationProvider>(context, listen: false),
-        currentUserIdProvider: () => Provider.of<FirebaseAuth>(context, listen: false).currentUser?.uid,
+        currentUserIdProvider: () =>
+            Provider.of<FirebaseAuth>(context, listen: false).currentUser?.uid,
       ),
     ),
     ChangeNotifierProvider<HomeViewModel>(
@@ -341,7 +343,8 @@ List<SingleChildWidget> buildProviders(SharedPreferences prefs) {
           context,
           listen: false,
         ),
-        currentUserIdProvider: () => Provider.of<FirebaseAuth>(context, listen: false).currentUser?.uid,
+        currentUserIdProvider: () =>
+            Provider.of<FirebaseAuth>(context, listen: false).currentUser?.uid,
       ),
     ),
     ChangeNotifierProvider<CharityViewModel>(
@@ -374,7 +377,8 @@ List<SingleChildWidget> buildProviders(SharedPreferences prefs) {
     ChangeNotifierProvider<ProfileListingsViewModel>(
       create: (context) => ProfileListingsViewModel(
         deletedListings: context.read<DeletedListings>(),
-        currentUserIdProvider: () => context.read<FirebaseAuth>().currentUser?.uid,
+        currentUserIdProvider: () =>
+            context.read<FirebaseAuth>().currentUser?.uid,
         repository: Provider.of<IProfileListingsRepository>(
           context,
           listen: false,
@@ -394,7 +398,10 @@ List<SingleChildWidget> buildProviders(SharedPreferences prefs) {
           repository: context.read<ProductRepository>(),
           deletedListings: context.read<DeletedListings>(),
           currentUserId: () => auth.currentUser?.uid,
-          accountChanges: auth.authStateChanges().map((user) => user?.uid).distinct(),
+          accountChanges: auth
+              .authStateChanges()
+              .map((user) => user?.uid)
+              .distinct(),
           onAccountChanged: () {
             // Invalidate even if the user switched away and back before this
             // notification: those earlier requests still belong to an old session.
@@ -427,15 +434,16 @@ List<SingleChildWidget> buildProviders(SharedPreferences prefs) {
         apiService: Provider.of<ApiService>(context, listen: false),
         pushNotificationService: Provider.of<PushNotificationService>(context, listen: false),
         clearUserState: () {
-          Provider.of<ProductViewModel>(context, listen: false).clearUserState();
+          Provider.of<ProductViewModel>(
+            context,
+            listen: false,
+          ).clearUserState();
           Provider.of<BlockedUsers>(context, listen: false).clear();
           Provider.of<HomeViewModel>(context, listen: false).clearForAccountChange();
           Provider.of<NotificationsViewModel>(context, listen: false).clearForAccountChange();
         },
       ),
     ),
-    ChangeNotifierProvider<AppInfoProvider>(
-      create: (_) => AppInfoProvider(),
-    ),
+    ChangeNotifierProvider<AppInfoProvider>(create: (_) => AppInfoProvider()),
   ];
 }

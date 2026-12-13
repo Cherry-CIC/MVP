@@ -12,6 +12,7 @@ import 'package:cherry_mvp/features/products/product_card.dart';
 import 'package:cherry_mvp/features/products/product_repository.dart';
 import 'package:cherry_mvp/features/products/product_viewmodel.dart';
 import 'package:cherry_mvp/features/shared_widgets/bottom_cta.dart';
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -19,6 +20,7 @@ import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'support/unexpected_api_service.dart';
+import 'support/test_firebase_auth.dart';
 
 class _CheckoutRepositoryStub implements ICheckoutRepository {
   @override
@@ -191,6 +193,7 @@ void main() {
     await tester.pumpWidget(
       MultiProvider(
         providers: [
+          Provider<FirebaseAuth>.value(value: TestFirebaseAuth()),
           Provider<NavigationProvider>.value(value: navigator),
           ChangeNotifierProvider<ProductViewModel>.value(value: productViewModel),
           ChangeNotifierProvider<CheckoutViewModel>.value(

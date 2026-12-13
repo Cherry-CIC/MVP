@@ -104,7 +104,10 @@ class MyApp extends StatelessWidget {
         return MaterialApp(
           debugShowCheckedModeBanner: false,
           navigatorKey: navigatorKey,
-          onGenerateRoute: AppRoutes.generateRoute,
+          onGenerateRoute: (settings) => AppRoutes.generateRoute(
+            settings,
+            isGuest: context.read<FirebaseAuth>().currentUser == null,
+          ),
           theme: buildTheme(),
           darkTheme: buildTheme(Brightness.dark),
           themeMode: themeNotifier.mode,

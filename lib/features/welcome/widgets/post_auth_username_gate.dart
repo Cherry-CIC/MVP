@@ -2,6 +2,7 @@ import 'package:cherry_mvp/core/config/config.dart';
 import 'package:cherry_mvp/core/services/google_auth_service.dart';
 import 'package:cherry_mvp/core/services/services.dart';
 import 'package:cherry_mvp/core/utils/result.dart';
+import 'package:cherry_mvp/features/auth/auth_view_model.dart';
 import 'package:cherry_mvp/features/auth/username_setup_page.dart';
 import 'package:cherry_mvp/features/home/home_page.dart';
 import 'package:cherry_mvp/features/orders/widgets/delivery_reminder_host.dart';
@@ -78,13 +79,14 @@ class _PostAuthUsernameGateState extends State<PostAuthUsernameGate> {
 
     try {
       final prefs = widget.preferences ?? await SharedPreferences.getInstance();
-      await prefs.clear();
+      await AuthViewModel.clearAccountPreferences(prefs);
     } catch (_) {}
   }
 
   @override
   Widget build(BuildContext context) {
-    final currentUser = widget.currentUserOverride ??
+    final currentUser =
+        widget.currentUserOverride ??
         (widget.firebaseAuth ?? FirebaseAuth.instance).currentUser;
 
     if (currentUser == null) {

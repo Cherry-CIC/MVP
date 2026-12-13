@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
+import 'package:cherry_mvp/features/products/product_viewmodel.dart';
 import 'package:cherry_mvp/features/profile/profile_page.dart';
 import 'package:cherry_mvp/core/config/app_strings.dart';
 import 'package:cherry_mvp/core/models/product.dart';
@@ -15,6 +17,7 @@ import 'package:cherry_mvp/features/donation/postage_size_page.dart';
 import 'package:cherry_mvp/features/donation/successful_upload_page.dart';
 import 'package:cherry_mvp/features/discover/discover_page.dart';
 import 'package:cherry_mvp/features/liked_items/liked_items_page.dart';
+import 'package:cherry_mvp/features/login/guest_login.dart';
 import 'package:cherry_mvp/features/login/login_page.dart';
 import 'package:cherry_mvp/features/forgot_password/forgot_password_page.dart';
 import 'package:cherry_mvp/features/products/product_page.dart';
@@ -62,17 +65,33 @@ class AppRoutes {
   static const String editListing = '/edit-listing';
   static const String myListings = '/my-listings';
 
-  static Route<dynamic> generateRoute(RouteSettings settings) {
+  // Seller and charity pagination cursors belong to the current session.
+  static Key _sessionKey(BuildContext context) =>
+      ValueKey(context.select<ProductViewModel?, int?>((model) => model?.accountStateVersion));
+
+  static const _protected = {
+    chat, settingspage, donations, checkout, checkoutComplete, donationSuccess,
+    postageSize, pickupPointSelector, likedItems, editProfile, editListing, myListings,
+  };
+
+  static Route<dynamic> generateRoute(RouteSettings settings, {bool isGuest = false}) {
+    if (isGuest && _protected.contains(settings.name)) {
+      return MaterialPageRoute(
+        settings: const RouteSettings(name: login, arguments: GuestLogin()),
+        builder: (_) => const LoginPage(),
+      );
+    }
+
     switch (settings.name) {
       case welcome:
         // Keep listening for authentication changes after a navigation reset.
         return MaterialPageRoute(builder: (_) => const AuthGate());
       case login:
-        return MaterialPageRoute(builder: (_) => const LoginPage());
+        return MaterialPageRoute(settings: settings, builder: (_) => const LoginPage());
       case forgotPassword:
         return MaterialPageRoute(builder: (_) => const ForgotPasswordPage());
       case register:
-        return MaterialPageRoute(builder: (_) => RegisterPage());
+        return MaterialPageRoute(settings: settings, builder: (_) => const RegisterPage());
       case product:
         final productArgument = settings.arguments;
         final productArgs = productArgument is Map<String, dynamic> ? productArgument : null;
@@ -91,7 +110,7 @@ class AppRoutes {
         );
         return MaterialPageRoute(
           settings: settings,
-          builder: (_) => userId == null
+          builder: (context) => userId == null
               ? Scaffold(
                   appBar: AppBar(
                     title: const Text(AppStrings.publicProfileFallbackTitle),
@@ -100,7 +119,7 @@ class AppRoutes {
                     child: Text(AppStrings.publicProfileUnavailable),
                   ),
                 )
-              : PublicUserProfile(userId: userId),
+              : PublicUserProfile(key: _sessionKey(context), userId: userId),
         );
       case myListings:
         return MaterialPageRoute(settings: settings, builder: (_) => const ProfilePage());
@@ -111,7 +130,7 @@ class AppRoutes {
           builder: (_) => EditListingPage(productId: productId is String ? productId : ''),
         );
       case home:
-        return MaterialPageRoute(builder: (_) => const PostAuthUsernameGate());
+        return MaterialPageRoute(builder: (_) => isGuest ? const AuthGate() : const PostAuthUsernameGate());
       case discover:
         return MaterialPageRoute(builder: (_) => DiscoverPage());
       case likedItems:
@@ -172,7 +191,7 @@ class AppRoutes {
         final args = CharityProfileArgs.fromRouteArgument(settings.arguments);
         return MaterialPageRoute(
           settings: settings,
-          builder: (_) => args == null
+          builder: (context) => args == null
               ? Scaffold(
                   appBar: AppBar(
                     title: const Text(AppStrings.charityProfileTitle),
@@ -181,7 +200,7 @@ class AppRoutes {
                     child: Text(AppStrings.charityProfileUnavailable),
                   ),
                 )
-              : CharityProfilePage(args: args),
+              : CharityProfilePage(key: _sessionKey(context), args: args),
         );
       case postageSize:
         final args = settings.arguments;

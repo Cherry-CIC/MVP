@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:cherry_mvp/features/login/guest_login.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:cherry_mvp/features/register/verify_email_page.dart';
@@ -266,6 +267,7 @@ class _RegisterFormState extends State<RegisterForm> {
                                     if (uid != null) {
                                       Navigator.of(context).pushReplacement(
                                         MaterialPageRoute<void>(
+                                          settings: RouteSettings(arguments: GuestLogin.from(context)),
                                           builder: (_) => VerifyEmailPage(uid: uid, email: account?.email ?? email),
                                         ),
                                       );
@@ -291,7 +293,7 @@ class _RegisterFormState extends State<RegisterForm> {
               // Login Navigation
               GestureDetector(
                 onTap: () {
-                  navigator.replaceWith(AppRoutes.login);
+                  navigator.replaceWith(AppRoutes.login, arguments: GuestLogin.from(context));
                 },
                 child: Row(
                   mainAxisAlignment: MainAxisAlignment.center,
