@@ -32,7 +32,8 @@ class OrderSummary {
   final bool shippingLabelAvailable;
   final String recipientName;
 
-  DateTime? get confirmationDeadline => deliveredAt?.add(const Duration(hours: 48));
+  // A locker arrival can have an earlier delivery timestamp on older orders.
+  DateTime? get confirmationDeadline => (collectedAt ?? deliveredAt)?.add(const Duration(hours: 48));
 
   bool get hasCollectionLocation => collectionMapFallbackUri != null;
 
@@ -81,12 +82,14 @@ class OrderSummary {
     if (isTerminal) return false;
     return (state == 'awaiting_collection' || pickup == 'awaiting_collection') &&
         collectedAt == null &&
-        deliveredAt == null &&
+        (pickup.isEmpty || pickup == 'awaiting_collection') &&
         collectionDeadline != null;
   }
 
   bool canShowDeliveryReminder(DateTime now) =>
-      deliveredAt != null && deliveryState == 'awaiting_confirmation' && confirmationDeadline?.isAfter(now) == true;
+      deliveryState == 'awaiting_confirmation' &&
+      pickupStatus != 'awaiting_collection' &&
+      confirmationDeadline?.isAfter(now) == true;
 
   bool canShowAnyReminder(DateTime now) => canShowCollectionReminder || canShowDeliveryReminder(now);
 

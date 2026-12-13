@@ -344,6 +344,7 @@ void main() {
   ) async {
     var now = DateTime.utc(2026, 11, 10, 12);
     final collectionDeadline = now.add(const Duration(hours: 72));
+    final arrival = now;
     final collectionOrder = OrderSummary.tryFromOrderJson({
       'id': 'c1',
       'productName': 'InPost Jacket',
@@ -351,7 +352,8 @@ void main() {
       'deliveryLabel': 'Ready to collect',
       'shipment': {
         'id': 'sc1',
-        'status': 'en_route',
+        'status': 'delivered',
+        'deliveredAt': arrival.toIso8601String(),
         'pickupStatus': 'awaiting_collection',
         'collectionDeadlineAt': collectionDeadline.toIso8601String(),
         'trackingUrl': 'https://track.example/c1',
@@ -431,13 +433,17 @@ void main() {
           'pickupStatus': 'collected',
           'collectionDeadlineAt': collectionDeadline.toIso8601String(),
           'collectedAt': collectedAt.toIso8601String(),
-          'deliveredAt': collectedAt.toIso8601String(),
+          'deliveredAt': arrival.toIso8601String(),
         },
       })!,
     ];
     await resume(tester);
     expect(find.byType(DeliveryReminderDialog), findsOneWidget);
-    expect(find.text('Your item has been delivered'), findsOneWidget);
+    expect(find.text('The 48 hours started when you collected your parcel.'), findsOneWidget);
+    final countdown = tester.widget<Text>(
+      find.byWidgetPredicate((widget) => widget is Text && widget.textSpan?.toPlainText().contains('left to check') == true),
+    );
+    expect(countdown.textSpan!.toPlainText(includeSemanticsLabels: false), startsWith('48:00:00'));
     await dismissReminder(tester);
     expect(find.text('left to confirm'), findsOneWidget);
   });

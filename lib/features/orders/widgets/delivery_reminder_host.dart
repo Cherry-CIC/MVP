@@ -240,7 +240,7 @@ class _DeliveryReminderHostState extends State<DeliveryReminderHost> with Widget
               canOpenMap: order.hasCollectionLocation,
               canTrackParcel: order.trackingUri != null,
             )
-          : DeliveryReminderDialog(order: order),
+          : DeliveryReminderDialog(order: order, now: widget.now),
     );
     setState(() {
       _dialog = route;

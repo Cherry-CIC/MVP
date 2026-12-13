@@ -130,6 +130,21 @@ void main() {
       expect(order.totalAmountMinor, isNull);
     });
 
+    test('starts confirmation from pickup even when delivery was recorded earlier or is absent', () {
+      final collected = DateTime.utc(2026, 10, 30, 15, 24);
+      for (final delivered in ['2026-10-29T14:51:00Z', null]) {
+        final order = OrderSummary.tryFromOrderJson({
+          'id': 'locker',
+          'deliveryState': 'awaiting_confirmation',
+          'shipment': {'pickupStatus': 'collected', 'deliveredAt': delivered, 'collectedAt': collected.toIso8601String()},
+        })!;
+        expect(order.confirmationDeadline, DateTime.utc(2026, 11, 1, 15, 24));
+        expect(order.canShowDeliveryReminder(collected.add(const Duration(hours: 47))), isTrue);
+        expect(order.canShowDeliveryReminder(collected.add(const Duration(hours: 48))), isFalse);
+        expect(order.canShowCollectionReminder, isFalse);
+      }
+    });
+
     test('parses locker pickup collection deadlines, native map URIs, and rejects ambiguous timestamps', () {
       final order = OrderSummary.tryFromOrderJson({
         'id': 'order-locker',

@@ -10,8 +10,9 @@ import 'package:flutter/material.dart';
 enum DeliveryReminderAction { view, report, interrupted }
 
 class DeliveryReminderDialog extends StatefulWidget {
-  const DeliveryReminderDialog({super.key, required this.order});
+  const DeliveryReminderDialog({super.key, required this.order, this.now = DateTime.now});
   final OrderSummary order;
+  final DateTime Function() now;
 
   @override
   State<DeliveryReminderDialog> createState() => _DeliveryReminderDialogState();
@@ -20,7 +21,7 @@ class DeliveryReminderDialog extends StatefulWidget {
 class _DeliveryReminderDialogState extends State<DeliveryReminderDialog> {
   late final Timer _ticker;
 
-  Duration get _remaining => widget.order.confirmationDeadline!.difference(DateTime.now());
+  Duration get _remaining => widget.order.confirmationDeadline!.difference(widget.now());
 
   @override
   void initState() {
@@ -86,7 +87,11 @@ class _DeliveryReminderDialogState extends State<DeliveryReminderDialog> {
                   ),
                 ),
                 const SizedBox(height: 12),
-                const Text('The 48 hours started when your parcel was delivered.'),
+                Text(
+                  widget.order.collectedAt == null
+                      ? 'The 48 hours started when your parcel was delivered.'
+                      : 'The 48 hours started when you collected your parcel.',
+                ),
                 const SizedBox(height: 20),
                 FilledButton(
                   style: FilledButton.styleFrom(
