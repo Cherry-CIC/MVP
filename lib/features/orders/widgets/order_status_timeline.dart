@@ -21,7 +21,7 @@ class OrderStatusTimeline extends StatelessWidget {
       'Order placed',
       'Preparing shipment',
       'On the way',
-      isPickupReady || order.hasCollectionLocation ? 'Ready to collect' : 'Out for delivery',
+      isPickupReady ? 'Ready to collect' : 'Out for delivery',
       'Delivered',
     ];
 

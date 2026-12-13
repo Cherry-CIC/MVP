@@ -560,6 +560,19 @@ void main() {
     expect(timerBubble, findsNothing);
   });
 
+  testWidgets('OrderStatusTimeline shows locker readiness only after arrival', (tester) async {
+    final order = OrderSummary.tryFromOrderJson({'id': 'locker', 'deliveryState': 'out_for_delivery'})!
+        .copyWith(collectionLocationQuery: 'Test locker, London');
+
+    await tester.pumpWidget(MaterialApp(home: Scaffold(body: OrderStatusTimeline(order: order))));
+    expect(find.text('Out for delivery'), findsOneWidget);
+    expect(find.text('Ready to collect'), findsNothing);
+
+    final ready = order.copyWith(deliveryState: 'awaiting_collection');
+    await tester.pumpWidget(MaterialApp(home: Scaffold(body: OrderStatusTimeline(order: ready))));
+    expect(find.text('Ready to collect'), findsOneWidget);
+  });
+
   testWidgets('OrderStatusTimeline excludes terminal orders from pickup collection prompt', (tester) async {
     final activePickup = OrderSummary.tryFromOrderJson({
       'id': 't1',
