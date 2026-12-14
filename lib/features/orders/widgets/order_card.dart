@@ -450,6 +450,7 @@ class OrderStatusFormatter {
       'pending' || 'preparing' || 'processing' => 'Preparing',
       'dispatched' || 'shipped' || 'in_transit' => 'On the way',
       'out_for_delivery' => 'Out for delivery',
+      'awaiting_collection' => 'Ready to collect',
       'delivered' => 'Delivered',
       'awaiting_confirmation' => AppStrings.myOrdersAwaitingConfirmation,
       'confirmed' => AppStrings.myOrdersConfirmed,

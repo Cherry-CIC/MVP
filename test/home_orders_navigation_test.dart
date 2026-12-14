@@ -668,7 +668,7 @@ void main() {
     expect(tester.getCenter(timer).dx, greaterThan(tester.getCenter(bar).dx));
     await _openOrders(tester);
     expect(timer, findsNothing);
-    await tester.tap(find.byKey(const ValueKey('a')));
+    await tester.tap(find.text('Review & confirm'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Yes, all good'));
     await tester.pumpAndSettle();
