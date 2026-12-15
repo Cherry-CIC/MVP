@@ -131,6 +131,8 @@ SafeHttpOperation classifyHttpOperation({
     switch (path) {
       case ApiEndpoints.products:
       case ApiEndpoints.productsWithDetails:
+      case ApiEndpoints.publicProductsWithDetails:
+      case ApiEndpoints.productsRecommended:
         return SafeHttpOperation.loadProducts;
       case ApiEndpoints.myProducts:
         return SafeHttpOperation.loadProfileListings;
