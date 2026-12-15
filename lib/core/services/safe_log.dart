@@ -40,6 +40,8 @@ enum AppLogEvent {
   homeProductsLoadStarted,
   homeProductsLoadSucceeded,
   homeProductsResponseInvalid,
+  homeRecommendedFallback,
+  homeRecommendedFeedRestarted,
   homeSearchFailed,
   loginFailed,
   networkRetryFailed,
