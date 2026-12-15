@@ -14,6 +14,7 @@ class HomeViewModel extends ChangeNotifier {
   static const int maxAutoAdvanceEmptyPages = 4;
   static const Duration searchDebounceDuration = Duration(milliseconds: 400);
   static const Duration loadMoreRetryBackoff = Duration(seconds: 3);
+  static const Duration feedRestartCooldown = Duration(minutes: 1);
   static const String _loadMoreFailureMessage = 'Could not load more items. Please try again.';
 
   final IHomeRepository homeRepository;
@@ -56,6 +57,7 @@ class HomeViewModel extends ChangeNotifier {
   String? _searchLoadMoreError;
   Timer? _searchDebounce;
   DateTime? _homeLoadMoreRetryAt;
+  DateTime? _lastFeedRestartAt;
   int _homeRequestSequence = 0;
   int _searchRequestSequence = 0;
   bool _disposed = false;
@@ -269,6 +271,7 @@ class HomeViewModel extends ChangeNotifier {
     _homeLoadMoreError = null;
     _searchLoadMoreError = null;
     _homeLoadMoreRetryAt = null;
+    _lastFeedRestartAt = null;
     _status = Status.uninitialized;
     _searchStatus = Status.uninitialized;
     _recentSearchesGeneration++;
@@ -310,6 +313,11 @@ class HomeViewModel extends ChangeNotifier {
       return;
     }
 
+    if (walk.failed && walk.products.isEmpty && walk.errorCode == HomeRepository.recommendedFeedExpiredCode) {
+      await _restartExpiredFeed();
+      return;
+    }
+
     _nextCursor = walk.nextCursor;
     _hasMore = walk.hasMore;
 
@@ -332,6 +340,29 @@ class HomeViewModel extends ChangeNotifier {
     }
 
     _isLoadingMore = false;
+    notifyListeners();
+  }
+
+  /// The recommended feed's bookmark expired (after about an hour) or is invalid: start a new feed
+  /// from page one, like a pull-to-refresh, so the cards stay if that fails. If that already happened
+  /// in the last minute, stop paging instead, so a broken feed cannot loop. Pull-to-refresh still works.
+  Future<void> _restartExpiredFeed() async {
+    _isLoadingMore = false;
+    final now = DateTime.now();
+    final lastRestart = _lastFeedRestartAt;
+    if (lastRestart == null || now.difference(lastRestart) >= feedRestartCooldown) {
+      _lastFeedRestartAt = now;
+      SafeLog.event(AppLogEvent.homeRecommendedFeedRestarted);
+      await _fetchHomeFirstPage(clearProducts: false);
+      return;
+    }
+
+    SafeLog.event(
+      AppLogEvent.homeProductsLoadFailed,
+      level: SafeLogLevel.warning,
+    );
+    _nextCursor = null;
+    _hasMore = false;
     notifyListeners();
   }
 
@@ -399,6 +430,9 @@ class HomeViewModel extends ChangeNotifier {
     } else {
       _isRefreshing = true;
     }
+    // Kept so a failed refresh that keeps the cards can still load more of the current feed.
+    final previousCursor = _nextCursor;
+    final previousHasMore = _hasMore;
     _nextCursor = null;
     _hasMore = false;
     _homeLoadMoreError = null;
@@ -477,6 +511,8 @@ class HomeViewModel extends ChangeNotifier {
           _status = Status.failure(result.error ?? 'Failed to load products');
         } else {
           _status = Status.success;
+          _nextCursor = previousCursor;
+          _hasMore = previousHasMore;
         }
       }
     } catch (_) {
@@ -491,6 +527,8 @@ class HomeViewModel extends ChangeNotifier {
         _status = Status.failure('Failed to load products');
       } else {
         _status = Status.success;
+        _nextCursor = previousCursor;
+        _hasMore = previousHasMore;
       }
     }
 
@@ -668,6 +706,7 @@ class HomeViewModel extends ChangeNotifier {
           aborted: false,
           failed: true,
           threw: false,
+          errorCode: result.errorCode,
         );
       }
 
@@ -755,6 +794,7 @@ class _PageWalkResult {
     required this.aborted,
     required this.failed,
     required this.threw,
+    this.errorCode,
   });
 
   final List<Product> products;
@@ -763,4 +803,5 @@ class _PageWalkResult {
   final bool aborted;
   final bool failed;
   final bool threw;
+  final String? errorCode;
 }
