@@ -86,13 +86,13 @@ void main() {
     }
     expect(find.byTooltip('Show password'), findsOneWidget);
     expect(find.byTooltip('Show confirm password'), findsOneWidget);
-    for (final label in ['Username', 'First Name', 'Email', 'Phone Number']) {
+    for (final label in ['Username', 'First name (optional)', 'Email', 'Phone Number']) {
       expect(tester.widget<TextField>(_field(label)).decoration!.suffixIcon, isNull);
     }
 
     for (final entry in {
       'Username': 'volunteer',
-      'First Name': 'Alex',
+      'First name (optional)': 'Alex',
       'Email': 'volunteer@example.com',
       'Phone Number': '07700900123',
       'Password': 'Example password 123!',

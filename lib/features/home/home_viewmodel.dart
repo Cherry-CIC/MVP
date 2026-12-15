@@ -17,14 +17,14 @@ class HomeViewModel extends ChangeNotifier {
   static const String _loadMoreFailureMessage = 'Could not load more items. Please try again.';
 
   final IHomeRepository homeRepository;
-  final void Function(Iterable<Product>)? onProductsLoaded;
+  final void Function(Iterable<Product>) Function()? beginProductLoad;
   final DeletedListings? deletedListings;
   final BlockedUsers? blockedUsers;
   final RecentSearchesStore _recentSearchesStore;
 
   HomeViewModel({
     required this.homeRepository,
-    this.onProductsLoaded,
+    this.beginProductLoad,
     this.deletedListings,
     this.blockedUsers,
     RecentSearchesStore? recentSearchesStore,
@@ -294,6 +294,7 @@ class HomeViewModel extends ChangeNotifier {
     _homeLoadMoreError = null;
     notifyListeners();
 
+    final onProductsLoaded = beginProductLoad?.call();
     final walk = await _walkFilteredPages(
       initialCursor: initialCursor,
       seenIds: existingIds,
@@ -348,6 +349,7 @@ class HomeViewModel extends ChangeNotifier {
     _searchLoadMoreError = null;
     notifyListeners();
 
+    final onProductsLoaded = beginProductLoad?.call();
     final walk = await _walkFilteredPages(
       initialCursor: initialCursor,
       seenIds: existingIds,
@@ -404,6 +406,7 @@ class HomeViewModel extends ChangeNotifier {
     notifyListeners();
 
     try {
+      final onProductsLoaded = beginProductLoad?.call();
       final blockedHydration = blockedUsers?.ensureHydrated(forceRefresh: !clearProducts);
       final result = await homeRepository.fetchProducts(
         limit: defaultPageSize,
@@ -506,6 +509,7 @@ class HomeViewModel extends ChangeNotifier {
     final categoryId = _searchCategory?.id;
 
     try {
+      final onProductsLoaded = beginProductLoad?.call();
       final blockedHydration = blockedUsers?.ensureHydrated();
       final result = await homeRepository.fetchProducts(
         limit: defaultPageSize,

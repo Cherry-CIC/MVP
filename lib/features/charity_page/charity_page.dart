@@ -5,6 +5,7 @@ import 'package:cherry_mvp/core/router/nav_provider.dart';
 import 'package:cherry_mvp/core/utils/image_provider_helper.dart';
 import 'package:cherry_mvp/core/utils/utils.dart';
 import 'package:cherry_mvp/features/charity_page/charity_model.dart';
+import 'package:cherry_mvp/features/charity_page/charity_picker_descriptions.dart';
 import 'package:cherry_mvp/features/charity_page/charity_profile_args.dart';
 import 'package:cherry_mvp/features/charity_page/charity_viewmodel.dart';
 import 'package:cherry_mvp/features/charity_page/widgets/charity_card.dart';
@@ -153,7 +154,12 @@ class CharityPageState extends State<CharityPage> {
             onTap: () => _handleCharityTap(charity),
             child: Stack(
               children: [
-                CharityCard(charity: charity),
+                CharityCard(
+                  charity: charity,
+                  pickerDescription: widget.selectionMode
+                      ? charityPickerDescriptions[charity.id]
+                      : null,
+                ),
                 if (isSelected)
                   Positioned(
                     right: 16,

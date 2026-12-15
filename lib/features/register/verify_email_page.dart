@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:cherry_mvp/features/login/guest_login.dart';
 import 'package:cherry_mvp/core/services/firebase_auth_service.dart';
 import 'package:cherry_mvp/features/auth/auth_view_model.dart';
 import 'package:cherry_mvp/features/welcome/widgets/email_action_page.dart';
@@ -53,7 +54,7 @@ class _VerifyEmailPageState extends State<VerifyEmailPage> with WidgetsBindingOb
   void _continue() {
     if (!_active) return;
     _leaving = true;
-    Navigator.of(context).pop();
+    GuestLogin.finish(context, widget.uid);
   }
 
   Future<void> _check() async {

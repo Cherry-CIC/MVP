@@ -7,7 +7,9 @@ import 'package:cherry_mvp/core/services/services.dart';
 import 'package:cherry_mvp/core/utils/utils.dart';
 
 class UsernameSetupPage extends StatefulWidget {
-  const UsernameSetupPage({super.key});
+  const UsernameSetupPage({super.key, this.onSaved});
+
+  final VoidCallback? onSaved;
 
   @override
   State<UsernameSetupPage> createState() => _UsernameSetupPageState();
@@ -94,7 +96,11 @@ class _UsernameSetupPageState extends State<UsernameSetupPage> {
     }
 
     setState(() => _isSubmitting = false);
-    context.read<NavigationProvider>().replaceWith(AppRoutes.home);
+    if (widget.onSaved != null) {
+      widget.onSaved!();
+    } else {
+      context.read<NavigationProvider>().replaceWith(AppRoutes.home);
+    }
   }
 
   @override

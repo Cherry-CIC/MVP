@@ -4,6 +4,7 @@ import 'package:cherry_mvp/features/orders/models/order_summary.dart';
 import 'package:cherry_mvp/features/orders/orders_view_model.dart';
 import 'package:cherry_mvp/features/orders/widgets/confirm_item_dialog.dart';
 import 'package:cherry_mvp/features/orders/widgets/order_card.dart';
+import 'package:cherry_mvp/features/orders/order_details_page.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
@@ -249,10 +250,36 @@ class _OrderListItem extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return OrderCard(
-      key: ValueKey(order.id),
-      order: order,
-      onTap: () => OrderActions.viewItem(context, order, viewModel),
+    final isAwaitingConfirmation = order.deliveryState.trim().toLowerCase() == 'awaiting_confirmation';
+
+    void openDetails() {
+      Navigator.of(context).push(
+        MaterialPageRoute(
+          builder: (_) => OrderDetailsPage(
+            orderId: order.id,
+            viewModel: viewModel,
+          ),
+        ),
+      );
+    }
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        OrderCard(
+          key: ValueKey(order.id),
+          order: order,
+          onTap: openDetails,
+        ),
+        if (isAwaitingConfirmation) ...[
+          const SizedBox(height: 8),
+          FilledButton.tonalIcon(
+            onPressed: () => OrderActions.viewItem(context, order, viewModel),
+            icon: const Icon(Icons.fact_check_outlined),
+            label: const Text('Review & confirm'),
+          ),
+        ],
+      ],
     );
   }
 }

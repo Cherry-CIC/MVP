@@ -12,6 +12,7 @@ import 'package:provider/provider.dart';
 class ProductHeaderCarousel extends StatelessWidget {
   final Product product;
   final bool canLike;
+  final VoidCallback? onLike;
   final Widget? ownerActions;
   final bool showSafetyActions;
   final ValueChanged<ProductSafetyMenuAction>? onSafetyActionSelected;
@@ -20,6 +21,7 @@ class ProductHeaderCarousel extends StatelessWidget {
     this.product, {
     super.key,
     this.canLike = true,
+    this.onLike,
     this.ownerActions,
     this.showSafetyActions = false,
     this.onSafetyActionSelected,
@@ -91,7 +93,7 @@ class ProductHeaderCarousel extends StatelessWidget {
                     final int count = viewModel.getLikesCount(product);
 
                     return GestureDetector(
-                      onTap: canLike ? () => viewModel.toggleLike(product) : null,
+                      onTap: canLike ? (onLike ?? () => viewModel.toggleLike(product)) : null,
                       child: Material(
                         color: Colors.white,
                         elevation: 4,

@@ -75,7 +75,7 @@ class _ProductRepositoryStub extends ProductRepository {
   _ProductRepositoryStub() : super(const UnexpectedApiService());
 
   @override
-  Future<Result<List<Product>>> fetchLikedProducts() async {
+  Future<Result<List<Product>>> fetchLikedProducts({LikedProductsPageListener? onConfirmedPage}) async {
     return Result.success(const []);
   }
 }

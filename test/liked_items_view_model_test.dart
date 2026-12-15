@@ -59,7 +59,7 @@ class _FakeProductRepository extends ProductRepository {
   }
 
   @override
-  Future<Result<List<Product>>> fetchLikedProducts() async {
+  Future<Result<List<Product>>> fetchLikedProducts({LikedProductsPageListener? onConfirmedPage}) async {
     return fetchCompleter?.future ??
         fetchResult ??
         Result.success(const <Product>[]);
@@ -156,7 +156,7 @@ void main() {
       expect(productViewModel.isProductLiked('liked-product'), isTrue);
     });
 
-    test('uses cached liked products when the API response is empty', () async {
+    test('removes older cached likes after a complete empty API response', () async {
       final product = _product();
       final repository = _FakeProductRepository(
         fetchResult: Result.success(const <Product>[]),
@@ -172,8 +172,8 @@ void main() {
 
       await viewModel.loadLikedProducts();
 
-      expect(viewModel.status, LikedItemsStatus.loaded);
-      expect(viewModel.products, [product]);
+      expect(viewModel.status, LikedItemsStatus.empty);
+      expect(viewModel.products, isEmpty);
     });
 
     test('sets empty state when there are no liked products', () async {

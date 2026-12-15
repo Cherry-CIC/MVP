@@ -25,11 +25,13 @@ import 'package:cherry_mvp/features/products/product_card.dart';
 import 'package:cherry_mvp/features/products/product_page.dart';
 import 'package:cherry_mvp/features/products/product_repository.dart';
 import 'package:cherry_mvp/features/products/product_viewmodel.dart';
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'support/test_firebase_auth.dart';
 import 'support/unexpected_api_service.dart';
 
 final _dogsTrust = Charity(
@@ -143,7 +145,11 @@ class _ProductRepositoryStub extends ProductRepository {
   _ProductRepositoryStub() : super(const UnexpectedApiService());
 
   @override
-  Future<Result<List<Product>>> fetchLikedProducts() async =>
+  Future<Result<ProductLikeUpdate>> unlikeProduct(String productId) async =>
+      Result.success(const ProductLikeUpdate(liked: false, likes: 4));
+
+  @override
+  Future<Result<List<Product>>> fetchLikedProducts({LikedProductsPageListener? onConfirmedPage}) async =>
       Result.success(const []);
 
   @override
@@ -170,9 +176,13 @@ class _ProductRepositoryStub extends ProductRepository {
 }
 
 class _CharityRepositoryStub implements ICharityRepository {
+  final List<Charity> charities;
+  _CharityRepositoryStub([List<Charity>? charities])
+      : charities = charities ?? [_dogsTrust, _otherCharity];
+
   @override
   Future<Result<List<Charity>>> fetchCharities() async =>
-      Result.success([_dogsTrust, _otherCharity]);
+      Result.success(charities);
 }
 
 class _CheckoutRepositoryStub implements ICheckoutRepository {
@@ -201,6 +211,7 @@ Widget _wrapWithProviders({
   );
   return MultiProvider(
     providers: [
+      Provider<FirebaseAuth>.value(value: TestFirebaseAuth()),
       Provider<NavigationProvider>.value(value: navigator),
       ChangeNotifierProvider<ProductViewModel>.value(value: productViewModel),
       ChangeNotifierProvider<CheckoutViewModel>.value(value: checkoutViewModel),
@@ -228,6 +239,49 @@ Widget _wrapWithProviders({
 void main() {
   setUp(() {
     SharedPreferences.setMockInitialValues({});
+  });
+
+  testWidgets('Donate uses the short description for the matching charity ID only', (tester) async {
+    tester.view.physicalSize = const Size(320, 800);
+    tester.view.devicePixelRatio = 1;
+    tester.platformDispatcher.textScaleFactorTestValue = 1.5;
+    addTearDown(tester.view.reset);
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+
+    final unicef = _dogsTrust.copyWith(
+      id: 'JjtnorVqAxWBSmX8wOX9',
+      name: 'UNICEF',
+      description: 'Full UNICEF profile description.',
+    );
+    final other = unicef.copyWith(id: 'other-record', description: 'Another record with the same name.');
+    final navigator = NavigationProvider();
+    final repository = _CharityRepositoryStub([unicef, other]);
+    final productViewModel = ProductViewModel(
+      productRepository: _ProductRepositoryStub(),
+      navigator: navigator,
+    );
+    Future<void> openPage({required bool selectionMode}) async {
+      await tester.pumpWidget(_wrapWithProviders(
+        navigator: navigator,
+        productViewModel: productViewModel,
+        charityRepository: repository,
+        child: CharityPage(selectionMode: selectionMode),
+      ));
+      await tester.pumpAndSettle();
+    }
+
+    const shortDescription =
+        'Help children grow up healthy, with vaccines, clean water and care when emergencies strike.';
+    await openPage(selectionMode: true);
+    final shortText = find.text(shortDescription);
+    expect(shortText, findsOneWidget);
+    expect(tester.widget<Text>(shortText).maxLines, isNull);
+    expect(find.text(other.description!), findsOneWidget);
+    expect(find.text(unicef.description!), findsNothing);
+
+    await openPage(selectionMode: false);
+    expect(shortText, findsNothing);
+    expect(find.text(unicef.description!), findsOneWidget);
   });
 
   testWidgets(
@@ -773,6 +827,71 @@ void main() {
       expect(capturedInitialCharity?.name, 'Dogs Trust');
     },
   );
+
+  testWidgets('charity cards update counts on open, load more and refresh, preserving a newer unlike', (tester) async {
+    tester.view.physicalSize = const Size(800, 1400);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+
+    final navigator = NavigationProvider();
+    final model = ProductViewModel(productRepository: _ProductRepositoryStub(), navigator: navigator)
+      ..cacheLikedProducts([_dogsProduct1, _dogsProduct2]);
+    var firstCount = 4;
+    Completer<void>? pending;
+    final started = Completer<void>();
+    final repository = _PaginatedCharityProfileRepository(
+      onFetchCharity: ({charityId, charityName}) async => Result.success(_dogsTrust),
+      onFetchProducts: (charity, {limit = 20, cursor}) async {
+        final product = cursor == null ? _dogsProduct1 : _dogsProduct2;
+        final snapshot = Product.fromJson({...product.toJson(), 'charity': null, 'likes': cursor == null ? firstCount : 6});
+        if (pending != null) {
+          started.complete();
+          await pending.future;
+        }
+        return Result.success(CharityProfilePageData(
+          charity: charity,
+          products: [snapshot],
+          nextCursor: cursor == null ? 'second' : null,
+          hasMore: cursor == null,
+        ));
+      },
+    );
+    await tester.pumpWidget(_wrapWithProviders(
+      navigator: navigator,
+      productViewModel: model,
+      child: CharityProfilePage(args: CharityProfileArgs(charity: _dogsTrust), repository: repository),
+    ));
+    await tester.pumpAndSettle();
+
+    Finder countOn(Product product, int count) => find.descendant(
+      of: find.byKey(ValueKey('product-like-${product.id}')),
+      matching: find.text('$count'),
+    );
+    expect(countOn(_dogsProduct1, 4), findsOneWidget);
+    // Loading another page must not reapply the first page's old count.
+    final newerListing = Product.fromJson({..._dogsProduct1.toJson(), 'charity': null, 'likes': 7});
+    model.beginProductCountRefresh()([newerListing]);
+    await tester.tap(find.text(AppStrings.profileListingsLoadMore));
+    await tester.pumpAndSettle();
+    expect(countOn(_dogsProduct1, 7), findsOneWidget);
+    expect(countOn(_dogsProduct2, 6), findsOneWidget);
+
+    firstCount = 5;
+    final refresh = tester.widget<RefreshIndicator>(find.byType(RefreshIndicator)).onRefresh;
+    await refresh();
+    await tester.pumpAndSettle();
+    expect(countOn(_dogsProduct1, 5), findsOneWidget);
+
+    pending = Completer<void>();
+    final delayedRefresh = refresh();
+    await started.future;
+    expect((await model.setProductLiked(_dogsProduct1, false)).isSuccess, isTrue);
+    pending.complete();
+    await delayedRefresh;
+    await tester.pumpAndSettle();
+    expect(countOn(_dogsProduct1, 4), findsOneWidget);
+    expect(model.isProductLiked(_dogsProduct1.id), isFalse);
+  });
 
   testWidgets(
     'advances past empty filtered initial pages without showing the empty state alongside Load more, and refreshes when embedded charity changes',

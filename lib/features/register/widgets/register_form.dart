@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:cherry_mvp/features/login/guest_login.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:cherry_mvp/features/register/verify_email_page.dart';
@@ -185,10 +186,10 @@ class _RegisterFormState extends State<RegisterForm> {
 
               // FirstName Field
               LabeledInputField(
-                label: 'First Name',
+                label: 'First name (optional)',
                 hint: 'Enter your first name',
                 controller: _firstNameController,
-                validator: validateFirstName,
+                validator: (value) => (value ?? '').trim().isEmpty ? null : validateFirstName(value),
                 prefixIcon: Icons.person,
               ),
               const SizedBox(height: 20),
@@ -254,7 +255,7 @@ class _RegisterFormState extends State<RegisterForm> {
                                   if (_formKey.currentState!.validate()) {
                                     final email = _emailController.text.trim();
                                     final account = await viewModel.register(
-                                      _firstNameController.text,
+                                      _firstNameController.text.trim(),
                                       email,
                                       _userNameController.text,
                                       _phoneNumberController.text,
@@ -266,6 +267,7 @@ class _RegisterFormState extends State<RegisterForm> {
                                     if (uid != null) {
                                       Navigator.of(context).pushReplacement(
                                         MaterialPageRoute<void>(
+                                          settings: RouteSettings(arguments: GuestLogin.from(context)),
                                           builder: (_) => VerifyEmailPage(uid: uid, email: account?.email ?? email),
                                         ),
                                       );
@@ -291,7 +293,7 @@ class _RegisterFormState extends State<RegisterForm> {
               // Login Navigation
               GestureDetector(
                 onTap: () {
-                  navigator.replaceWith(AppRoutes.login);
+                  navigator.replaceWith(AppRoutes.login, arguments: GuestLogin.from(context));
                 },
                 child: Row(
                   mainAxisAlignment: MainAxisAlignment.center,

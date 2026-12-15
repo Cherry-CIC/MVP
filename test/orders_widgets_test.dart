@@ -390,7 +390,7 @@ void main() {
     await _pumpPage(tester, viewModel: viewModel);
     await tester.pumpAndSettle();
 
-    await tester.tap(find.text('Example shirt'));
+    await tester.tap(find.text('Review & confirm'));
     await tester.pumpAndSettle();
     expect(find.text('Confirm this item'), findsOneWidget);
 
@@ -422,7 +422,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text(AppStrings.myOrdersAwaitingConfirmation), findsOneWidget);
 
-    await tester.tap(find.text('Example shirt'));
+    await tester.tap(find.text('Review & confirm'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Yes, all good'));
     await tester.pumpAndSettle();
@@ -443,7 +443,7 @@ void main() {
 
     await _pumpPage(tester, viewModel: viewModel);
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Example shirt'));
+    await tester.tap(find.text('Review & confirm'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Yes, all good'));
     await tester.pumpAndSettle();
@@ -460,7 +460,7 @@ void main() {
 
     await _pumpPage(tester, viewModel: viewModel);
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Example shirt'));
+    await tester.tap(find.text('Review & confirm'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Raise dispute'));
     await tester.pumpAndSettle();

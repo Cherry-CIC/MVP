@@ -2,6 +2,8 @@ import 'package:cherry_mvp/core/config/app_images.dart';
 import 'package:cherry_mvp/core/config/feature_flags.dart';
 import 'package:cherry_mvp/features/search/widgets/search.dart';
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
+import 'package:cherry_mvp/features/notifications/notifications_view_model.dart';
 
 /// Footer item positions, shared by every screen that shows [CherryBottomNavBar].
 class CherryNavIndices {
@@ -37,6 +39,7 @@ class CherryBottomNavBar extends StatelessWidget {
     final unselectedColor = this.unselectedColor ?? Theme.of(context).colorScheme.onSurfaceVariant;
     final backgroundColor = isDark ? const Color(0xFF18181B) : const Color(0xFFFFF2F6);
     final hasSelectedTab = selectedIndex != null;
+    final unreadCount = context.watch<NotificationsViewModel?>()?.unreadCount ?? 0;
 
     return DecoratedBox(
       decoration: BoxDecoration(
@@ -78,11 +81,9 @@ class CherryBottomNavBar extends StatelessWidget {
           ),
           if (FeatureFlags.showInbox)
             BottomNavigationBarItem(
-              icon: Image.asset(
-                AppImages.icMessage,
-                width: 24,
-                height: 24,
+              icon: _InboxIcon(
                 color: selectedIndex == CherryNavIndices.inbox ? selectedColor : unselectedColor,
+                unreadCount: unreadCount,
               ),
               label: 'Inbox',
             ),
@@ -107,6 +108,44 @@ class CherryBottomNavBar extends StatelessWidget {
           ),
         ],
       ),
+    );
+  }
+}
+
+class _InboxIcon extends StatelessWidget {
+  final Color color;
+  final int unreadCount;
+
+  const _InboxIcon({required this.color, required this.unreadCount});
+
+  @override
+  Widget build(BuildContext context) {
+    return Stack(
+      clipBehavior: Clip.none,
+      children: [
+        Image.asset(AppImages.icMessage, width: 24, height: 24, color: color),
+        if (unreadCount > 0)
+          Positioned(
+            right: -8,
+            top: -8,
+            child: Container(
+              constraints: const BoxConstraints(minWidth: 16, minHeight: 16),
+              padding: const EdgeInsets.symmetric(horizontal: 4),
+              decoration: BoxDecoration(
+                color: Theme.of(context).colorScheme.primary,
+                borderRadius: BorderRadius.circular(10),
+              ),
+              child: Text(
+                unreadCount > 99 ? '99+' : '$unreadCount',
+                textAlign: TextAlign.center,
+                style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                  color: Theme.of(context).colorScheme.onPrimary,
+                  fontSize: 9,
+                ),
+              ),
+            ),
+          ),
+      ],
     );
   }
 }

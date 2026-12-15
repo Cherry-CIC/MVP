@@ -16,6 +16,7 @@ class AuthViewModel extends ChangeNotifier {
   final FirebaseAuth firebaseAuth;
   final FirebaseFirestore firestore;
   final ApiService apiService;
+  final PushNotificationService? pushNotificationService;
   final VoidCallback _clearUserState;
 
   AuthViewModel({
@@ -24,6 +25,7 @@ class AuthViewModel extends ChangeNotifier {
     required this.firebaseAuth,
     required this.firestore,
     required this.apiService,
+    this.pushNotificationService,
     VoidCallback? clearUserState,
   }) : _clearUserState = clearUserState ?? _noop;
 
@@ -69,7 +71,7 @@ class AuthViewModel extends ChangeNotifier {
     notifyListeners();
 
     try {
-      final result = await _signOutAndClearPrefs();
+      final result = await _signOutAndClearPrefs(keepWelcome: true);
 
       if (result.isSuccess) {
         _status = Status.success;
@@ -156,7 +158,8 @@ class AuthViewModel extends ChangeNotifier {
     }
   }
 
-  Future<Result<void>> _signOutAndClearPrefs() async {
+  Future<Result<void>> _signOutAndClearPrefs({bool keepWelcome = false}) async {
+    await pushNotificationService?.unregisterCurrentToken();
     final result = await loginRepository.logout();
     if (!result.isSuccess) {
       if (firebaseAuth.currentUser == null) {
@@ -167,8 +170,18 @@ class AuthViewModel extends ChangeNotifier {
 
     _clearLocalUserState();
     final prefs = await SharedPreferences.getInstance();
-    await prefs.clear();
+    if (keepWelcome) {
+      await clearAccountPreferences(prefs);
+    } else {
+      await prefs.clear();
+    }
     return Result.success(null);
+  }
+
+  // Welcome is a device preference. Never delete it during normal sign-out.
+  static Future<void> clearAccountPreferences(SharedPreferences prefs) async {
+    final keys = prefs.getKeys()..remove('welcome_seen');
+    await Future.wait(keys.map(prefs.remove));
   }
 
   Future<void> _bestEffortSignOutAndClearPrefs() async {

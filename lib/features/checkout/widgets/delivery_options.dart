@@ -109,7 +109,6 @@ class _DeliveryOptionsState extends State<DeliveryOptions> {
           ShippingListItem(
             icon: Icons.location_on,
             title: AppStrings.checkoutShipToPickup,
-            subtitle: AppStrings.checkoutPickupSubtitle,
             value: DeliveryType.pickup,
             groupValue: viewModel.deliveryChoice,
             onChanged: (_) {},
