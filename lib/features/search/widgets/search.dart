@@ -13,6 +13,8 @@ import 'package:cherry_mvp/features/home/home_viewmodel.dart';
 import 'package:cherry_mvp/features/products/product_card.dart';
 import 'package:cherry_mvp/features/products/product_viewmodel.dart';
 import 'package:cherry_mvp/features/search/charity_search.dart';
+import 'package:cherry_mvp/features/search/search_guidance.dart';
+import 'package:cherry_mvp/features/search/widgets/category_page/category_page.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
@@ -195,6 +197,20 @@ class _SearchPageState extends State<SearchPage> {
                 ],
               ),
             ),
+            if (model.searchCategory == null && isClothingQuery(model.searchText))
+              TextButton(
+                child: const Text('Browse clothing categories'),
+                onPressed: () async {
+                  _focusNode.unfocus();
+                  final category = await Navigator.of(context).push<Category>(
+                    MaterialPageRoute(builder: (_) => const CategoryPage(selectionMode: true, clothingOnly: true)),
+                  );
+                  if (!mounted || category == null) return;
+                  _controller.clear();
+                  model.clearSearch();
+                  await model.selectSearchCategory(category);
+                },
+              ),
             if (model.searchCategory != null)
               Align(
                 alignment: Alignment.centerLeft,
@@ -313,9 +329,16 @@ class _SearchBody extends StatelessWidget {
         ),
       );
     } else if (model.isSearchEmpty) {
+      final suggestion = charities.isEmpty ? garmentSuggestion(model.searchText) : null;
       content = SliverToBoxAdapter(
         child: _SearchMessage(
           title: 'No items found',
+          action: suggestion == null
+              ? null
+              : TextButton(
+                  onPressed: () => onRecentSearchSelected(suggestion),
+                  child: Text('Search for “$suggestion”'),
+                ),
           message: charities.isNotEmpty
               ? null
               : (model.searchCategory == null ? 'Try different words.' : 'Try different words or clear the category.'),

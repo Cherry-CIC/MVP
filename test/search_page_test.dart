@@ -165,6 +165,19 @@ Future<HomeViewModel> _open(
 }
 
 void main() {
+  testWidgets('a shopper can accept a garment correction after an empty search', (tester) async {
+    final items = _Items();
+    await _open(tester, items);
+    await tester.enterText(find.byType(TextField), 'jakcet');
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.pumpAndSettle();
+    expect(items.requests.last.search, 'jakcet');
+    await tester.tap(find.text('Search for “jacket”'));
+    await tester.pumpAndSettle();
+    expect(items.requests.last.search, 'jacket');
+    expect(find.text('Search for “jacket”'), findsNothing);
+  });
+
   testWidgets('search entry point supports a screen reader tap action', (tester) async {
     final semantics = tester.ensureSemantics();
     await _open(tester, _Items(), open: false);
