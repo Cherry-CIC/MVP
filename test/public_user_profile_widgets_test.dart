@@ -217,12 +217,12 @@ void main() {
     );
     expect(bottomBar.selectedItemColor, bottomBar.unselectedItemColor);
 
-    for (final label in ['Home', 'Discover', 'Give', 'Profile']) {
-      expect(
-        find.descendant(of: footerFinder, matching: find.text(label)),
-        findsOneWidget,
-      );
-    }
+    final labels = ['Home', 'Discover', 'Give', 'Inbox', 'Profile'];
+    final positions = [
+      for (final label in labels)
+        tester.getTopLeft(find.descendant(of: footerFinder, matching: find.text(label))).dx,
+    ];
+    expect(positions, orderedEquals([...positions]..sort()));
   });
 
   testWidgets(
