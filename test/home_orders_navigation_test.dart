@@ -731,13 +731,22 @@ void main() {
     expect(find.text('Your item has been delivered'), findsOneWidget);
   });
 
-  testWidgets('footer lists Home, Discover, Give, Profile in that order', (tester) async {
+  testWidgets('footer lists Home, Discover, Give, Inbox, Profile in that order', (tester) async {
     await _pumpHomePage(tester);
 
-    final labels = ['Home', 'Discover', 'Give', 'Profile'];
+    final labels = ['Home', 'Discover', 'Give', 'Inbox', 'Profile'];
     final positions = [for (final label in labels) tester.getTopLeft(find.text(label)).dx];
     expect(positions, orderedEquals([...positions]..sort()));
+    expect(CherryNavIndices.give, 2);
+    expect(CherryNavIndices.inbox, 3);
     expect(find.byIcon(Icons.public_rounded), findsOneWidget);
+
+    await tester.tap(find.text('Inbox'));
+    await tester.pumpAndSettle();
+    expect(
+      tester.widget<BottomNavigationBar>(find.byType(BottomNavigationBar)).currentIndex,
+      CherryNavIndices.inbox,
+    );
   });
 
   testWidgets('Discover footer tab shows the Discover page and returns to Home', (tester) async {
