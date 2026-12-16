@@ -4,18 +4,26 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
-  test('all quality greens are readable and progressively darker', () {
-    var previous = 1.0;
-    final background = const Color(0xFFFAFAFA).computeLuminance();
-    for (final colour in ProductQualityLabel.colours.values) {
-      final luminance = colour.computeLuminance();
-      expect(luminance, lessThan(previous));
-      expect((background + .05) / (luminance + .05), greaterThanOrEqualTo(4.5));
-      previous = luminance;
-    }
-  });
-
   for (final brightness in Brightness.values) {
+    final dark = brightness == Brightness.dark;
+    final palette = dark ? ProductQualityLabel.darkColours : ProductQualityLabel.colours;
+
+    test('quality greens are readable and progressively darker in $brightness', () {
+      expect(palette.keys, orderedEquals(ProductQualityLabel.colours.keys));
+      final theme = buildTheme(brightness);
+      var previous = 1.0;
+      for (final colour in palette.values) {
+        final luminance = colour.computeLuminance();
+        expect(luminance, lessThan(previous));
+        previous = luminance;
+        for (final surface in [theme.scaffoldBackgroundColor, theme.colorScheme.surface]) {
+          final background = surface.computeLuminance();
+          final contrast = (luminance + .05) / (background + .05);
+          expect(dark ? contrast : 1 / contrast, greaterThanOrEqualTo(4.5));
+        }
+      }
+    });
+
     testWidgets('colours all categories and preserves labels in $brightness', (
       tester,
     ) async {
@@ -41,17 +49,14 @@ void main() {
           ),
         ),
       );
-      for (final entry in ProductQualityLabel.colours.entries) {
+      for (final entry in palette.entries) {
         final text = tester.widget<Text>(
           find.text(' ${entry.key.toLowerCase()} '),
         );
         expect(text.style!.color, entry.value);
         expect(text.style!.fontWeight, FontWeight.w800);
         expect(text.style!.fontSize, 18);
-        expect(
-          text.style!.backgroundColor,
-          brightness == Brightness.dark ? const Color(0xFFFAFAFA) : null,
-        );
+        expect(text.style!.backgroundColor, isNull);
       }
       for (final label in ['Unknown', '6/Good']) {
         final text = tester.widget<Text>(find.text(label));
