@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 
-/// Higher quality uses lighter green; all colours contrast with #FAFAFA.
+/// Higher quality uses lighter greens in both themes.
 class ProductQualityLabel extends StatelessWidget {
   const ProductQualityLabel(
     this.quality, {
@@ -22,20 +22,25 @@ class ProductQualityLabel extends StatelessWidget {
     'TEXTILES': Color(0xFF10251C),
   };
 
+  static const darkColours = <String, Color>{
+    'NEW': Color(0xFFBEF49E),
+    'EXCELLENT': Color(0xFF98E5A1),
+    'GOOD': Color(0xFF7CD5A2),
+    'FAIR': Color(0xFF76C09C),
+    'WORN': Color(0xFF80B49D),
+    'TEXTILES': Color(0xFF91A99F),
+  };
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final colour = colours[quality.trim().toUpperCase()];
+    final palette = theme.brightness == Brightness.dark ? darkColours : colours;
+    final colour = palette[quality.trim().toUpperCase()];
     return Text(
       quality,
       overflow: overflow,
       style: (style ?? const TextStyle()).copyWith(
         color: colour ?? theme.colorScheme.onSurface,
-        // Preserve the same light-to-dark scale without losing dark labels
-        // against a dark page. Unknown values retain normal theme styling.
-        backgroundColor: colour != null && theme.brightness == Brightness.dark
-            ? const Color(0xFFFAFAFA)
-            : null,
       ),
     );
   }
