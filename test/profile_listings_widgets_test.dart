@@ -76,6 +76,11 @@ void main() {
 
     expect(find.text('Example shirt'), findsOneWidget);
     expect(find.text('£12.50'), findsOneWidget);
+    expect(
+      find.ancestor(of: find.text('£12.50'), matching: find.byType(Card)),
+      findsNothing,
+      reason: 'A rounded card clipped the pound sign at the bottom left.',
+    );
     expect(find.byIcon(Icons.image_not_supported_outlined), findsOneWidget);
     expect(find.bySemanticsLabel('Example shirt. £12.50.'), findsOneWidget);
     expect(find.byIcon(Icons.favorite_outline), findsNothing);

@@ -11,10 +11,11 @@ class CherryNavIndices {
 
   static const int home = 0;
   static const int discover = 1;
-  static const int inbox = 2;
-  static const int give = FeatureFlags.showInbox ? 3 : 2;
-  static const int search = give + 1;
-  static const int profile = give + (FeatureFlags.showSearchNavigation ? 2 : 1);
+  static const int give = 2;
+  static const int inbox = 3;
+  static const int _afterInboxIndex = FeatureFlags.showInbox ? inbox + 1 : give + 1;
+  static const int search = _afterInboxIndex;
+  static const int profile = _afterInboxIndex + (FeatureFlags.showSearchNavigation ? 1 : 0);
 }
 
 /// A reusable navigation bar widget that be use across the app.
@@ -79,14 +80,6 @@ class CherryBottomNavBar extends StatelessWidget {
             ),
             label: 'Discover',
           ),
-          if (FeatureFlags.showInbox)
-            BottomNavigationBarItem(
-              icon: _InboxIcon(
-                color: selectedIndex == CherryNavIndices.inbox ? selectedColor : unselectedColor,
-                unreadCount: unreadCount,
-              ),
-              label: 'Inbox',
-            ),
           BottomNavigationBarItem(
             icon: Image.asset(
               AppImages.icAdd,
@@ -96,6 +89,14 @@ class CherryBottomNavBar extends StatelessWidget {
             ),
             label: 'Give',
           ),
+          if (FeatureFlags.showInbox)
+            BottomNavigationBarItem(
+              icon: _InboxIcon(
+                color: selectedIndex == CherryNavIndices.inbox ? selectedColor : unselectedColor,
+                unreadCount: unreadCount,
+              ),
+              label: 'Inbox',
+            ),
           if (FeatureFlags.showSearchNavigation) BottomNavigationBarItem(icon: Search(), label: 'Search'),
           BottomNavigationBarItem(
             icon: Image.asset(
