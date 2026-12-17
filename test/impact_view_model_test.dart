@@ -107,4 +107,59 @@ void main() {
     expect(viewModel.summary, isNull);
     expect(viewModel.status.type, StatusType.uninitialized);
   });
+
+  test('detaching one section preserves state while another section remains mounted', () async {
+    final viewModel = ImpactViewModel(
+      repository: _FakeImpactRepository(() async => Result.success(_summary)),
+    );
+
+    viewModel.attachSection();
+    viewModel.attachSection();
+    await viewModel.loadImpact();
+
+    viewModel.detachSection();
+    expect(viewModel.status.type, StatusType.success);
+    expect(viewModel.summary, isNotNull);
+
+    viewModel.detachSection();
+    expect(viewModel.status.type, StatusType.uninitialized);
+    expect(viewModel.summary, isNull);
+  });
+
+  test('reloads automatically when an order is confirmed while mounted', () async {
+    var calls = 0;
+    final updatedSummary = ImpactSummary(
+      currency: 'GBP',
+      bought: const ImpactBreakdown(
+        totalMinor: 4000,
+        byCharity: [CharityImpact(charityId: 'wateraid', name: 'WaterAid', amountMinor: 4000)],
+      ),
+      sold: _summary.sold,
+      total: const ImpactBreakdown(
+        totalMinor: 5200,
+        byCharity: [CharityImpact(charityId: 'wateraid', name: 'WaterAid', amountMinor: 5200)],
+      ),
+    );
+    final orderUpdates = StreamController<String>.broadcast();
+    addTearDown(orderUpdates.close);
+
+    final viewModel = ImpactViewModel(
+      repository: _FakeImpactRepository(() async {
+        calls++;
+        return Result.success(calls == 1 ? _summary : updatedSummary);
+      }),
+      orderUpdates: orderUpdates.stream,
+    );
+    addTearDown(viewModel.dispose);
+
+    viewModel.attachSection();
+    await viewModel.loadImpact();
+    expect(viewModel.selectedBreakdown.totalMinor, 3700);
+
+    orderUpdates.add('order-1');
+    await Future<void>.delayed(Duration.zero);
+
+    expect(calls, 2);
+    expect(viewModel.selectedBreakdown.totalMinor, 5200);
+  });
 }

@@ -1,30 +1,67 @@
 import 'package:cherry_mvp/core/config/app_strings.dart';
-import 'package:flutter/material.dart';
 import 'package:fl_chart/fl_chart.dart';
+import 'package:flutter/material.dart';
+
+class DonationChartEntry {
+  final String id;
+  final String label;
+  final double amount;
+  final Color color;
+
+  const DonationChartEntry({
+    required this.id,
+    required this.label,
+    required this.amount,
+    required this.color,
+  });
+}
 
 class DonationChart extends StatelessWidget {
   final double totalAmount;
   final Map<String, double> donations;
   final Map<String, Color> colors;
+  final List<DonationChartEntry>? entries;
 
   const DonationChart({
     super.key,
     required this.totalAmount,
-    required this.donations,
-    required this.colors,
+    this.donations = const {},
+    this.colors = const {},
+    this.entries,
   });
+
+  List<DonationChartEntry> _resolvedEntries(Color fallbackColor) {
+    final explicitEntries = entries;
+    if (explicitEntries != null) {
+      return explicitEntries;
+    }
+    return donations.entries
+        .map(
+          (entry) => DonationChartEntry(
+            id: entry.key,
+            label: entry.key,
+            amount: entry.value,
+            color: colors[entry.key] ?? fallbackColor,
+          ),
+        )
+        .toList(growable: false);
+  }
 
   @override
   Widget build(BuildContext context) {
-    List<PieChartSectionData> sections = donations.entries.map((entry) {
-      return PieChartSectionData(
-        color:
-            colors[entry.key] ?? Theme.of(context).colorScheme.onSurfaceVariant,
-        value: entry.value,
-        title: '',
-        radius: 15,
-      );
-    }).toList();
+    final fallbackColor = Theme.of(context).colorScheme.onSurfaceVariant;
+    final resolvedEntries = _resolvedEntries(fallbackColor);
+
+    final sections = resolvedEntries
+        .map(
+          (entry) => PieChartSectionData(
+            color: entry.color,
+            value: entry.amount,
+            title: '',
+            radius: 15,
+          ),
+        )
+        .toList(growable: false);
 
     return Column(
       mainAxisAlignment: MainAxisAlignment.center,
@@ -35,7 +72,7 @@ class DonationChart extends StatelessWidget {
           titleTextStyle: Theme.of(context).textTheme.titleLarge,
           subtitle: Text(AppStrings.profileGenerosityChangesLives),
           subtitleTextStyle: Theme.of(context).textTheme.bodySmall,
-          textColor: Theme.of(context).colorScheme.onSurfaceVariant,
+          textColor: fallbackColor,
         ),
         const SizedBox(height: 32),
         Stack(
@@ -43,25 +80,27 @@ class DonationChart extends StatelessWidget {
           children: [
             SizedBox(
               height: 180,
-              child: PieChart(PieChartData(
-                sections: sections,
-                centerSpaceRadius: 90,
-                sectionsSpace: 3,
-              )),
+              child: PieChart(
+                PieChartData(
+                  sections: sections,
+                  centerSpaceRadius: 90,
+                  sectionsSpace: 3,
+                ),
+              ),
             ),
             Column(
               children: [
                 Text(
                   AppStrings.profileUserDonationTotal,
-                  style: TextStyle(
-                      color: Theme.of(context).colorScheme.onSurfaceVariant),
+                  style: TextStyle(color: fallbackColor),
                 ),
                 Text(
                   '£${totalAmount.toStringAsFixed(2)}',
                   style: TextStyle(
-                      fontSize: 24,
-                      fontWeight: FontWeight.w600,
-                      color: Theme.of(context).colorScheme.onSurfaceVariant),
+                    fontSize: 24,
+                    fontWeight: FontWeight.w600,
+                    color: fallbackColor,
+                  ),
                 ),
               ],
             ),
@@ -71,10 +110,15 @@ class DonationChart extends StatelessWidget {
         Wrap(
           alignment: WrapAlignment.center,
           spacing: 16,
-          children: donations.entries.map((entry) {
-            return LegendItem('${entry.key} £${entry.value.toStringAsFixed(0)}',
-                colors[entry.key]!);
-          }).toList(),
+          runSpacing: 8,
+          children: resolvedEntries
+              .map(
+                (entry) => LegendItem(
+                  '${entry.label} £${entry.amount.toStringAsFixed(2)}',
+                  entry.color,
+                ),
+              )
+              .toList(growable: false),
         ),
       ],
     );
@@ -94,18 +138,21 @@ class LegendItem extends StatelessWidget {
       children: [
         Container(
           decoration: BoxDecoration(
-              shape: BoxShape.circle, // Makes the container round
-              color: color),
+            shape: BoxShape.circle,
+            color: color,
+          ),
           width: 12,
           height: 12,
         ),
         const SizedBox(width: 6),
-        Text(label,
-            style: TextStyle(
-              fontWeight: FontWeight.w400,
-              color: Theme.of(context).colorScheme.onSurfaceVariant,
-              fontSize: 14,
-            )),
+        Text(
+          label,
+          style: TextStyle(
+            fontWeight: FontWeight.w400,
+            color: Theme.of(context).colorScheme.onSurfaceVariant,
+            fontSize: 14,
+          ),
+        ),
       ],
     );
   }

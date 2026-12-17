@@ -43,7 +43,8 @@ class ImpactBreakdown {
 
   static const ImpactBreakdown empty = ImpactBreakdown(totalMinor: 0, byCharity: []);
 
-  bool get isEmpty => totalMinor == 0;
+  bool get isEmpty =>
+      totalMinor == 0 || byCharity.every((charity) => charity.amountMinor <= 0);
 
   static ImpactBreakdown fromJson(dynamic value) {
     if (value is! Map) {

@@ -361,14 +361,18 @@ List<SingleChildWidget> buildProviders(SharedPreferences prefs) {
         navigator: Provider.of<NavigationProvider>(context, listen: false),
       ),
     ),
-    ChangeNotifierProvider<ImpactViewModel>(
-      create: (context) => ImpactViewModel(
-        repository: Provider.of<IImpactRepository>(context, listen: false),
-      ),
-    ),
     ChangeNotifierProvider<OrdersViewModel>(
       create: (context) => OrdersViewModel(
         repository: Provider.of<IOrdersRepository>(context, listen: false),
+      ),
+    ),
+    ChangeNotifierProvider<ImpactViewModel>(
+      create: (context) => ImpactViewModel(
+        repository: Provider.of<IImpactRepository>(context, listen: false),
+        orderUpdates: Provider.of<OrdersViewModel>(
+          context,
+          listen: false,
+        ).resolvedOrders,
       ),
     ),
     ChangeNotifierProvider<SalesViewModel>(
@@ -404,6 +408,7 @@ List<SingleChildWidget> buildProviders(SharedPreferences prefs) {
         final home = context.read<HomeViewModel>();
         final blockedUsers = context.read<BlockedUsers>();
         final notifications = context.read<NotificationsViewModel>();
+        final impact = context.read<ImpactViewModel>();
         return DeleteListingViewModel(
           repository: context.read<ProductRepository>(),
           deletedListings: context.read<DeletedListings>(),
@@ -421,9 +426,13 @@ List<SingleChildWidget> buildProviders(SharedPreferences prefs) {
             blockedUsers.clear();
             home.clearForAccountChange();
             notifications.clearForAccountChange();
+            impact.clear();
             if (auth.currentUser != null) {
               unawaited(blockedUsers.ensureHydrated());
               unawaited(profile.loadInitialListings());
+              if (impact.hasMountedSections) {
+                unawaited(impact.loadImpact());
+              }
             }
           },
         );
@@ -451,6 +460,7 @@ List<SingleChildWidget> buildProviders(SharedPreferences prefs) {
           Provider.of<BlockedUsers>(context, listen: false).clear();
           Provider.of<HomeViewModel>(context, listen: false).clearForAccountChange();
           Provider.of<NotificationsViewModel>(context, listen: false).clearForAccountChange();
+          Provider.of<ImpactViewModel>(context, listen: false).clear();
         },
       ),
     ),

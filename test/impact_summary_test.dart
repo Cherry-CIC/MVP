@@ -99,4 +99,16 @@ void main() {
     expect(summary.bought.isEmpty, isTrue);
     expect(summary.sold.byCharity, isEmpty);
   });
+
+  test('treats breakdown as empty when all charity entries are invalid', () {
+    final breakdown = ImpactBreakdown.fromJson({
+      'total': 2500,
+      'byCharity': [
+        {'charityId': '', 'name': 'Missing ID', 'amount': 2500},
+      ],
+    });
+
+    expect(breakdown.byCharity, isEmpty);
+    expect(breakdown.isEmpty, isTrue);
+  });
 }

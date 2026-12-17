@@ -10,6 +10,7 @@ import 'package:cherry_mvp/features/profile/widgets/profile_listings_section.dar
 import 'package:cherry_mvp/features/profile/widgets/user_activity_cards.dart';
 import 'package:cherry_mvp/features/profile/widgets/user_information_section.dart';
 import 'package:cherry_mvp/features/profile/widgets/user_order_details.dart';
+import 'package:cherry_mvp/features/impact/impact_view_model.dart';
 import 'package:cherry_mvp/features/impact/widgets/impact_section.dart';
 import 'package:cherry_mvp/features/sales/sales_view_model.dart';
 
@@ -19,14 +20,23 @@ class ProfilePage extends StatefulWidget {
   final VoidCallback? onOrdersPressed;
   final VoidCallback? onSalesPressed;
   final ValueChanged<int>? onTabSelected;
+  final bool? showImpactTracker;
 
-  const ProfilePage({super.key, this.onOrdersPressed, this.onSalesPressed, this.onTabSelected});
+  const ProfilePage({
+    super.key,
+    this.onOrdersPressed,
+    this.onSalesPressed,
+    this.onTabSelected,
+    this.showImpactTracker,
+  });
 
   @override
   State<ProfilePage> createState() => _ProfilePageState();
 }
 
 class _ProfilePageState extends State<ProfilePage> {
+  bool get _showImpactTracker =>
+      widget.showImpactTracker ?? FeatureFlags.showImpactTracker;
   final ScrollController _scrollController = ScrollController();
   ProfileListingsViewModel? _listingsViewModel;
   SalesViewModel? _salesViewModel;
@@ -116,6 +126,15 @@ class _ProfilePageState extends State<ProfilePage> {
     super.dispose();
   }
 
+  Future<void> _refreshProfile() async {
+    final impactViewModel =
+        _showImpactTracker ? context.read<ImpactViewModel?>() : null;
+    await Future.wait<void>([
+      context.read<ProfileListingsViewModel>().refreshListings(),
+      if (impactViewModel != null) impactViewModel.loadImpact(),
+    ]);
+  }
+
   @override
   Widget build(BuildContext context) {
     void navigateToSettings() {
@@ -148,7 +167,7 @@ class _ProfilePageState extends State<ProfilePage> {
       ),
       body: SafeArea(
         child: RefreshIndicator(
-          onRefresh: () => context.read<ProfileListingsViewModel>().refreshListings(),
+          onRefresh: _refreshProfile,
           child: SingleChildScrollView(
             controller: _scrollController,
             physics: const AlwaysScrollableScrollPhysics(),
@@ -183,7 +202,7 @@ class _ProfilePageState extends State<ProfilePage> {
                     }
                   },
                 ),
-                if (FeatureFlags.showImpactTracker) ...[
+                if (_showImpactTracker) ...[
                   const SizedBox(height: 16),
                   const ImpactSection(),
                   const SizedBox(height: 24),

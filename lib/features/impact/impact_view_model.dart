@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:cherry_mvp/core/utils/status.dart';
 import 'package:cherry_mvp/features/impact/impact_repository.dart';
 import 'package:cherry_mvp/features/impact/models/impact_summary.dart';
@@ -7,18 +9,27 @@ enum ImpactView { total, bought, sold }
 
 class ImpactViewModel extends ChangeNotifier {
   final IImpactRepository repository;
+  StreamSubscription<String>? _orderUpdatesSubscription;
 
-  ImpactViewModel({required this.repository});
+  ImpactViewModel({
+    required this.repository,
+    Stream<String>? orderUpdates,
+  }) {
+    _orderUpdatesSubscription = orderUpdates?.listen((_) => _handleOrderUpdated());
+  }
 
   Status _status = Status.uninitialized;
   ImpactSummary? _summary;
   ImpactView _selectedView = ImpactView.total;
   int _requestId = 0;
+  int _mountedSections = 0;
   bool _isDisposed = false;
 
   Status get status => _status;
   ImpactSummary? get summary => _summary;
   ImpactView get selectedView => _selectedView;
+  bool get hasMountedSections => _mountedSections > 0;
+  bool get hasOrderUpdatesSource => _orderUpdatesSubscription != null;
 
   ImpactBreakdown get selectedBreakdown {
     final summary = _summary;
@@ -30,6 +41,19 @@ class ImpactViewModel extends ChangeNotifier {
       ImpactView.bought => summary.bought,
       ImpactView.sold => summary.sold,
     };
+  }
+
+  void attachSection() {
+    _mountedSections++;
+  }
+
+  void detachSection() {
+    if (_mountedSections > 0) {
+      _mountedSections--;
+    }
+    if (_mountedSections == 0) {
+      clear(notify: false);
+    }
   }
 
   Future<void> loadImpact() async {
@@ -61,14 +85,25 @@ class ImpactViewModel extends ChangeNotifier {
   }
 
   void clear({bool notify = true}) {
-  _requestId++;
-  _summary = null;
-  _status = Status.uninitialized;
-  _selectedView = ImpactView.total;
-  if (notify) {
-    _notifyIfActive();
+    _requestId++;
+    _summary = null;
+    _status = Status.uninitialized;
+    _selectedView = ImpactView.total;
+    if (notify) {
+      _notifyIfActive();
+    }
   }
-}
+
+  void _handleOrderUpdated() {
+    if (_isDisposed) {
+      return;
+    }
+    if (_mountedSections > 0) {
+      unawaited(loadImpact());
+    } else if (_summary != null || _status.type != StatusType.uninitialized) {
+      clear();
+    }
+  }
 
   void _notifyIfActive() {
     if (!_isDisposed) {
@@ -79,6 +114,7 @@ class ImpactViewModel extends ChangeNotifier {
   @override
   void dispose() {
     _isDisposed = true;
+    _orderUpdatesSubscription?.cancel();
     super.dispose();
   }
 }
