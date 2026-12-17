@@ -58,7 +58,10 @@ class _ImpactSectionState extends State<ImpactSection> {
   void initState() {
     super.initState();
     _charityViewModel = context.read<CharityViewModel?>();
-    _attachToViewModel(widget.viewModel ?? context.read<ImpactViewModel>());
+    final viewModel = widget.viewModel ?? context.read<ImpactViewModel?>();
+    if (viewModel != null) {
+      _attachToViewModel(viewModel);
+    }
   }
 
   @override
@@ -66,7 +69,10 @@ class _ImpactSectionState extends State<ImpactSection> {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.viewModel != widget.viewModel) {
       _detachFromViewModel();
-      _attachToViewModel(widget.viewModel ?? context.read<ImpactViewModel>());
+      final viewModel = widget.viewModel ?? context.read<ImpactViewModel?>();
+      if (viewModel != null) {
+        _attachToViewModel(viewModel);
+      }
     }
   }
 
@@ -143,7 +149,11 @@ class _ImpactSectionState extends State<ImpactSection> {
         builder: (context, _) => _buildForViewModel(context, explicitViewModel),
       );
     }
-    return _buildForViewModel(context, context.watch<ImpactViewModel>());
+    final providedViewModel = context.watch<ImpactViewModel?>();
+    if (providedViewModel == null) {
+      return const SizedBox.shrink();
+    }
+    return _buildForViewModel(context, providedViewModel);
   }
 
   Widget _buildForViewModel(BuildContext context, ImpactViewModel viewModel) {
