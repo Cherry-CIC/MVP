@@ -41,6 +41,9 @@ class ApiEndpoints {
   static const String createOrder = '$_apiPrefix/order/create';
   static const String myOrders = '$_apiPrefix/order/my-orders';
   static const String myImpact = '$_apiPrefix/impact/me';
+  static const String myImpactVisibility = '$myImpact/visibility';
+  static String publicUserImpact(String userId) =>
+      '$_apiPrefix/impact/users/${Uri.encodeComponent(userId)}';
   static const String mySales = '$_apiPrefix/order/my-sales';
   static String saleById(String saleId) {
     return '$mySales/${Uri.encodeComponent(saleId)}';

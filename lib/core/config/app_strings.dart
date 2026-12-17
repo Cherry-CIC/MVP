@@ -158,6 +158,8 @@ class AppStrings {
   static const profileUserActivityTotal = 'Total';
   static const profileUserDonationSummary = 'User Donation Summary';
   static const profileYourDonationImpact = 'Your Donation Impact';
+  static const publicProfileDonationImpact = 'Donation Impact';
+  static const publicProfileImpactEmpty = 'No charity impact recorded yet.';
   static const profileGenerosityChangesLives =
       'See how your generosity changes lives';
   static const profileUserDonationTotal = 'Total';
@@ -495,6 +497,9 @@ class AppStrings {
   static const darkModeAltText = "Dark Mode";
   static const listListingsText = "Hide Listings";
   static const listListingsAltText = "Hide Listings";
+  static const showImpactTrackerText = "Show impact tracker on profile";
+  static const impactVisibilityUpdateError =
+      "Could not update your impact tracker visibility";
   static const deleteAccountText = "Delete Account";
   static const accountText = "Account";
   static const languageText = "Language";

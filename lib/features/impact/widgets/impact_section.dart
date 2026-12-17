@@ -15,7 +15,22 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 class ImpactSection extends StatefulWidget {
-  const ImpactSection({super.key});
+  final ImpactViewModel? viewModel;
+  final String? title;
+  final EdgeInsetsGeometry padding;
+
+  const ImpactSection({
+    super.key,
+    this.padding = EdgeInsets.zero,
+  }) : viewModel = null,
+       title = null;
+
+  const ImpactSection.publicUser({
+    super.key,
+    required ImpactViewModel this.viewModel,
+    this.title,
+    this.padding = EdgeInsets.zero,
+  });
 
   @override
   State<ImpactSection> createState() => _ImpactSectionState();
@@ -37,14 +52,29 @@ class _ImpactSectionState extends State<ImpactSection> {
   final Set<String> _pendingLogoPaths = {};
   final Set<String> _failedLogoPaths = {};
 
+  bool get _usesProvidedViewModel => widget.viewModel != null;
+
   @override
   void initState() {
     super.initState();
-    final viewModel = context.read<ImpactViewModel>()..attachSection();
-    _viewModel = viewModel;
     _charityViewModel = context.read<CharityViewModel?>();
+    _attachToViewModel(widget.viewModel ?? context.read<ImpactViewModel>());
+  }
 
-    if (!viewModel.hasOrderUpdatesSource) {
+  @override
+  void didUpdateWidget(covariant ImpactSection oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.viewModel != widget.viewModel) {
+      _detachFromViewModel();
+      _attachToViewModel(widget.viewModel ?? context.read<ImpactViewModel>());
+    }
+  }
+
+  void _attachToViewModel(ImpactViewModel viewModel) {
+    viewModel.attachSection();
+    _viewModel = viewModel;
+
+    if (!_usesProvidedViewModel && !viewModel.hasOrderUpdatesSource) {
       _fallbackOrderUpdatesSubscription = context
           .read<OrdersViewModel?>()
           ?.resolvedOrders
@@ -56,17 +86,23 @@ class _ImpactSectionState extends State<ImpactSection> {
     }
 
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) {
-        _viewModel?.loadImpact();
+      if (mounted && identical(_viewModel, viewModel)) {
+        viewModel.loadImpact();
         _charityViewModel?.ensureCharitiesLoaded();
       }
     });
   }
 
+  void _detachFromViewModel() {
+    _fallbackOrderUpdatesSubscription?.cancel();
+    _fallbackOrderUpdatesSubscription = null;
+    _viewModel?.detachSection();
+    _viewModel = null;
+  }
+
   @override
   void dispose() {
-    _fallbackOrderUpdatesSubscription?.cancel();
-    _viewModel?.detachSection();
+    _detachFromViewModel();
     super.dispose();
   }
 
@@ -100,55 +136,85 @@ class _ImpactSectionState extends State<ImpactSection> {
 
   @override
   Widget build(BuildContext context) {
-    final viewModel = context.watch<ImpactViewModel>();
+    final explicitViewModel = widget.viewModel;
+    if (explicitViewModel != null) {
+      return ListenableBuilder(
+        listenable: explicitViewModel,
+        builder: (context, _) => _buildForViewModel(context, explicitViewModel),
+      );
+    }
+    return _buildForViewModel(context, context.watch<ImpactViewModel>());
+  }
+
+  Widget _buildForViewModel(BuildContext context, ImpactViewModel viewModel) {
     final charities = context.watch<CharityViewModel?>()?.charities ?? const <Charity>[];
+    if (!viewModel.visibleOnProfile) {
+      return const SizedBox.shrink();
+    }
+
     final statusType = viewModel.status.type;
     final summary = viewModel.summary;
 
+    Widget content;
     if (statusType == StatusType.failure) {
-      return _ImpactMessage(
-        text: viewModel.status.message ?? 'Could not load your impact',
+      content = _ImpactMessage(
+        text: viewModel.status.message ??
+            (viewModel.isPublicUserView
+                ? 'Could not load donation impact'
+                : 'Could not load your impact'),
         action: TextButton(
           onPressed: viewModel.loadImpact,
           child: const Text('Try again'),
         ),
       );
-    }
-
-    if (statusType != StatusType.success || summary == null) {
-      return const Padding(
+    } else if (statusType != StatusType.success || summary == null) {
+      content = const Padding(
         padding: EdgeInsets.all(32),
         child: Center(child: CircularProgressIndicator()),
       );
+    } else {
+      content = Column(
+        children: [
+          SegmentedButton<ImpactView>(
+            segments: const [
+              ButtonSegment(value: ImpactView.total, label: Text('Total')),
+              ButtonSegment(value: ImpactView.bought, label: Text('Bought')),
+              ButtonSegment(value: ImpactView.sold, label: Text('Sold')),
+            ],
+            selected: {viewModel.selectedView},
+            onSelectionChanged: (selection) => viewModel.selectView(selection.first),
+          ),
+          const SizedBox(height: 16),
+          _buildChart(
+            context,
+            viewModel: viewModel,
+            breakdown: viewModel.selectedBreakdown,
+            summary: summary,
+            charities: charities,
+          ),
+        ],
+      );
     }
 
-    return Column(
-      children: [
-        SegmentedButton<ImpactView>(
-          segments: const [
-            ButtonSegment(value: ImpactView.total, label: Text('Total')),
-            ButtonSegment(value: ImpactView.bought, label: Text('Bought')),
-            ButtonSegment(value: ImpactView.sold, label: Text('Sold')),
-          ],
-          selected: {viewModel.selectedView},
-          onSelectionChanged: (selection) => viewModel.selectView(selection.first),
-        ),
-        const SizedBox(height: 16),
-        _buildChart(context, viewModel.selectedBreakdown, summary, charities),
-      ],
-    );
+    if (widget.padding == EdgeInsets.zero) {
+      return content;
+    }
+    return Padding(padding: widget.padding, child: content);
   }
 
   Widget _buildChart(
-    BuildContext context,
-    ImpactBreakdown breakdown,
-    ImpactSummary summary,
-    List<Charity> charities,
-  ) {
+    BuildContext context, {
+    required ImpactViewModel viewModel,
+    required ImpactBreakdown breakdown,
+    required ImpactSummary summary,
+    required List<Charity> charities,
+  }) {
+    final emptyText = viewModel.isPublicUserView
+        ? AppStrings.publicProfileImpactEmpty
+        : 'Nothing here yet. Buy or sell an item to start raising money for charity!';
+
     if (breakdown.isEmpty) {
-      return const _ImpactMessage(
-        text: 'Nothing here yet. Buy or sell an item to start raising money for charity!',
-      );
+      return _ImpactMessage(text: emptyText);
     }
 
     final charitiesById = <String, Charity>{
@@ -174,9 +240,7 @@ class _ImpactSectionState extends State<ImpactSection> {
     }
 
     if (aggregatedById.isEmpty) {
-      return const _ImpactMessage(
-        text: 'Nothing here yet. Buy or sell an item to start raising money for charity!',
-      );
+      return _ImpactMessage(text: emptyText);
     }
 
     final backgroundColor = Theme.of(context).scaffoldBackgroundColor;
@@ -235,6 +299,10 @@ class _ImpactSectionState extends State<ImpactSection> {
     return DonationChart(
       totalAmount: breakdown.totalMinor / 100,
       entries: entries,
+      title: viewModel.isPublicUserView
+          ? (widget.title ?? AppStrings.publicProfileDonationImpact)
+          : widget.title,
+      showSubtitle: !viewModel.isPublicUserView,
     );
   }
 }

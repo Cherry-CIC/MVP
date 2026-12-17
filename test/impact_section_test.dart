@@ -3,8 +3,10 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/foundation.dart';
 
+import 'package:cherry_mvp/core/config/app_strings.dart';
 import 'package:cherry_mvp/core/config/app_theme.dart';
 import 'package:cherry_mvp/core/router/nav_provider.dart';
+import 'package:cherry_mvp/core/theme/theme_notifier.dart';
 import 'package:cherry_mvp/core/utils/result.dart';
 import 'package:cherry_mvp/features/auth/auth_view_model.dart';
 import 'package:cherry_mvp/features/charity_page/charity_model.dart';
@@ -22,7 +24,10 @@ import 'package:cherry_mvp/features/orders/orders_view_model.dart';
 import 'package:cherry_mvp/features/profile/profile_listings_repository.dart';
 import 'package:cherry_mvp/features/profile/profile_listings_view_model.dart';
 import 'package:cherry_mvp/features/profile/profile_page.dart';
+import 'package:cherry_mvp/features/profile/public_user_profile.dart';
+import 'package:cherry_mvp/features/profile/public_user_profile_repository.dart';
 import 'package:cherry_mvp/features/profile/widgets/donation_impact_tracker.dart';
+import 'package:cherry_mvp/features/settings/settings_page.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:fl_chart/fl_chart.dart';
@@ -30,19 +35,47 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mockito/mockito.dart';
 import 'package:provider/provider.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
+import 'support/public_profile_fixtures.dart';
 import 'support/unexpected_api_service.dart';
 
 class _FakeImpactRepository implements IImpactRepository {
   final Future<Result<ImpactSummary>> Function() _respond;
+  final Future<Result<ImpactSummary>> Function(String userId)? respondUser;
+  final Future<Result<bool>> Function(bool visible)? respondVisibility;
   int calls = 0;
+  final List<String> userCalls = [];
 
-  _FakeImpactRepository(this._respond);
+  _FakeImpactRepository(
+    this._respond, {
+    this.respondUser,
+    this.respondVisibility,
+  });
 
   @override
   Future<Result<ImpactSummary>> fetchMyImpact() {
     calls++;
     return _respond();
+  }
+
+  @override
+  Future<Result<ImpactSummary>> fetchUserImpact(String userId) {
+    userCalls.add(userId);
+    if (respondUser != null) {
+      return respondUser!(userId);
+    }
+    return _respond();
+  }
+
+  @override
+  Future<Result<bool>> updateMyImpactVisibility({
+    required bool visibleOnProfile,
+  }) {
+    if (respondVisibility != null) {
+      return respondVisibility!(visibleOnProfile);
+    }
+    return Future.value(Result.success(visibleOnProfile));
   }
 }
 
@@ -559,4 +592,182 @@ void main() {
     expect(HSVColor.fromColor(legendDogs.color).hue, closeTo(52, 8));
     expect(legendWwf.color, CharityBrandSwatch.darkModeMonochrome);
   });
+
+  testWidgets('wraps very long charity names in the legend on narrow screens without overflow', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(240, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    const longName = 'Royal Society for the Prevention of Cruelty to Animals';
+    const longSummary = ImpactSummary(
+      currency: 'GBP',
+      bought: ImpactBreakdown.empty,
+      sold: ImpactBreakdown.empty,
+      total: ImpactBreakdown(
+        totalMinor: 2500,
+        byCharity: [
+          CharityImpact(charityId: 'rspca', name: longName, amountMinor: 2500),
+        ],
+      ),
+    );
+    final viewModel = ImpactViewModel(
+      repository: _FakeImpactRepository(
+        () async => Result.success(longSummary),
+      ),
+    );
+    addTearDown(viewModel.dispose);
+
+    await tester.pumpWidget(_buildScreen(viewModel));
+    await tester.pumpAndSettle();
+
+    expect(tester.takeException(), isNull);
+    expect(find.text('$longName £25.00'), findsOneWidget);
+  });
+
+  testWidgets('Settings toggle hides and restores the impact tracker on ProfilePage', (
+    tester,
+  ) async {
+    SharedPreferences.setMockInitialValues({});
+    final preferences = await SharedPreferences.getInstance();
+    var savedVisible = true;
+
+    final impactViewModel = ImpactViewModel(
+      repository: _FakeImpactRepository(
+        () async => Result.success(
+          _summary.copyWith(visibleOnProfile: savedVisible),
+        ),
+        respondVisibility: (visible) async {
+          savedVisible = visible;
+          return Result.success(visible);
+        },
+      ),
+    );
+    addTearDown(impactViewModel.dispose);
+
+    await tester.pumpWidget(
+      MultiProvider(
+        providers: [
+          ChangeNotifierProvider<AuthViewModel>.value(value: _authViewModel()),
+          Provider<NavigationProvider>.value(value: NavigationProvider()),
+          ChangeNotifierProvider<ThemeNotifier>(
+            create: (_) => ThemeNotifier(preferences),
+          ),
+          ChangeNotifierProvider(
+            create: (_) => ProfileListingsViewModel(
+              repository: _ProfileListingsRepositoryStub(),
+            ),
+          ),
+          ChangeNotifierProvider<ImpactViewModel>.value(value: impactViewModel),
+        ],
+        child: const MaterialApp(
+          home: Column(
+            children: [
+              Expanded(child: SettingsPage(showImpactTracker: true)),
+              Expanded(child: ProfilePage(showImpactTracker: true)),
+            ],
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('£37.00'), findsOneWidget);
+    expect(find.text(AppStrings.showImpactTrackerText), findsOneWidget);
+
+    await tester.tap(find.text(AppStrings.showImpactTrackerText));
+    await tester.pumpAndSettle();
+
+    expect(savedVisible, isFalse);
+    expect(find.text('£37.00'), findsNothing);
+
+    await tester.tap(find.text(AppStrings.showImpactTrackerText));
+    await tester.pumpAndSettle();
+
+    expect(savedVisible, isTrue);
+    expect(find.text('£37.00'), findsOneWidget);
+  });
+
+  testWidgets(
+    'PublicUserProfile shows another user\'s visible impact tracker without affecting own ImpactViewModel, and hides when hidden',
+    (tester) async {
+      const publicSummary = ImpactSummary(
+        currency: 'GBP',
+        visibleOnProfile: true,
+        bought: ImpactBreakdown.empty,
+        sold: ImpactBreakdown(
+          totalMinor: 1850,
+          byCharity: [
+            CharityImpact(charityId: 'wwf', name: 'WWF', amountMinor: 1850),
+          ],
+        ),
+        total: ImpactBreakdown(
+          totalMinor: 1850,
+          byCharity: [
+            CharityImpact(charityId: 'wwf', name: 'WWF', amountMinor: 1850),
+          ],
+        ),
+      );
+      var publicVisible = true;
+      final repository = _FakeImpactRepository(
+        () async => Result.success(_summary),
+        respondUser: (_) async => Result.success(
+          publicVisible
+              ? publicSummary
+              : const ImpactSummary(
+                  currency: 'GBP',
+                  visibleOnProfile: false,
+                  bought: ImpactBreakdown.empty,
+                  sold: ImpactBreakdown.empty,
+                  total: ImpactBreakdown.empty,
+                ),
+        ),
+      );
+
+      final ownImpactViewModel = ImpactViewModel(repository: repository);
+      addTearDown(ownImpactViewModel.dispose);
+      await ownImpactViewModel.loadImpact();
+
+      Widget buildPublicProfile(String userId) {
+        return MultiProvider(
+          providers: [
+            Provider<IPublicUserProfileRepository>.value(
+              value: FakePublicProfileRepository(
+                (id, _) => Result.success(publicProfilePage(userId: id, username: 'Alex')),
+              ),
+            ),
+            Provider<IImpactRepository>.value(value: repository),
+            ChangeNotifierProvider<ImpactViewModel>.value(value: ownImpactViewModel),
+            Provider<FirebaseAuth>.value(value: _MockFirebaseAuth()),
+          ],
+          child: MaterialApp(
+            home: PublicUserProfile(
+              userId: userId,
+              showImpactTracker: true,
+            ),
+          ),
+        );
+      }
+
+      await tester.pumpWidget(buildPublicProfile('seller-alex'));
+      await tester.pumpAndSettle();
+
+      expect(repository.userCalls, ['seller-alex']);
+      expect(find.text("Alex's Donation Impact"), findsOneWidget);
+      expect(find.text('£18.50'), findsOneWidget);
+      expect(find.text('WWF £18.50'), findsOneWidget);
+      // Viewer's own ImpactViewModel remains untouched at £37.00.
+      expect(ownImpactViewModel.selectedBreakdown.totalMinor, 3700);
+
+      // When another user has hidden their impact tracker, nothing is shown.
+      publicVisible = false;
+      await tester.pumpWidget(buildPublicProfile('seller-hidden'));
+      await tester.pumpAndSettle();
+
+      expect(find.text("Alex's Donation Impact"), findsNothing);
+      expect(find.text('£18.50'), findsNothing);
+    },
+  );
 }

@@ -1,16 +1,22 @@
 import 'package:cherry_mvp/core/config/config.dart';
 import 'package:cherry_mvp/core/theme/theme_notifier.dart';
-import 'package:flutter/material.dart';
-import 'package:cherry_mvp/features/settings/widgets/settings_toggle_section.dart';
-import 'package:cherry_mvp/features/settings/widgets/settings_support.dart';
-import 'package:cherry_mvp/features/settings/widgets/settings_personal.dart';
-import 'package:cherry_mvp/features/settings/widgets/settings_shop.dart';
+import 'package:cherry_mvp/features/impact/impact_view_model.dart';
 import 'package:cherry_mvp/features/settings/widgets/settings_account.dart';
 import 'package:cherry_mvp/features/settings/widgets/settings_footer.dart';
+import 'package:cherry_mvp/features/settings/widgets/settings_personal.dart';
+import 'package:cherry_mvp/features/settings/widgets/settings_shop.dart';
+import 'package:cherry_mvp/features/settings/widgets/settings_support.dart';
+import 'package:cherry_mvp/features/settings/widgets/settings_toggle_section.dart';
+import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 class SettingsPage extends StatefulWidget {
-  const SettingsPage({super.key});
+  final bool? showImpactTracker;
+
+  const SettingsPage({
+    super.key,
+    this.showImpactTracker,
+  });
 
   @override
   SettingsPageState createState() => SettingsPageState();
@@ -18,6 +24,22 @@ class SettingsPage extends StatefulWidget {
 
 class SettingsPageState extends State<SettingsPage> {
   bool isSwitchedHide = false;
+
+  bool get _showImpactTracker =>
+      widget.showImpactTracker ?? FeatureFlags.showImpactTracker;
+
+  @override
+  void initState() {
+    super.initState();
+    if (_showImpactTracker) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) {
+          context.read<ImpactViewModel?>()?.ensureLoaded();
+        }
+      });
+    }
+  }
+
   void toggleSwitchDark(bool value) {
     context.read<ThemeNotifier>().toggleDark(value);
   }
@@ -28,9 +50,28 @@ class SettingsPageState extends State<SettingsPage> {
     });
   }
 
+  Future<void> toggleSwitchImpactVisible(bool value) async {
+    final impactViewModel = context.read<ImpactViewModel?>();
+    if (impactViewModel == null) {
+      return;
+    }
+
+    final result = await impactViewModel.setVisibleOnProfile(value);
+    if (!result.isSuccess && mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(result.error ?? AppStrings.impactVisibilityUpdateError),
+        ),
+      );
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final themeNotifier = context.watch<ThemeNotifier>();
+    final impactViewModel =
+        _showImpactTracker ? context.watch<ImpactViewModel?>() : null;
+
     return Scaffold(
       body: CustomScrollView(
         slivers: [
@@ -44,6 +85,12 @@ class SettingsPageState extends State<SettingsPage> {
             toggleSwitchDark: toggleSwitchDark,
             isSwitchedHide: isSwitchedHide,
             toggleSwitchHide: toggleSwitchHide,
+            showImpactVisibilityToggle: impactViewModel != null,
+            isSwitchedImpactVisible: impactViewModel?.visibleOnProfile ?? true,
+            toggleSwitchImpactVisible: impactViewModel == null ||
+                    impactViewModel.isUpdatingVisibility
+                ? null
+                : toggleSwitchImpactVisible,
           ),
           SettingsSupport(),
           SettingsPersonal(),
@@ -52,7 +99,8 @@ class SettingsPageState extends State<SettingsPage> {
           SettingsFooter(),
           SliverPadding(
             padding: EdgeInsets.only(
-                bottom: MediaQuery.of(context).padding.bottom + 16),
+              bottom: MediaQuery.of(context).padding.bottom + 16,
+            ),
           ),
         ],
       ),

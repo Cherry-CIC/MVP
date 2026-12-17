@@ -202,11 +202,10 @@ class _ProfilePageState extends State<ProfilePage> {
                     }
                   },
                 ),
-                if (_showImpactTracker) ...[
-                  const SizedBox(height: 16),
-                  const ImpactSection(),
-                  const SizedBox(height: 24),
-                ],
+                if (_showImpactTracker)
+                  const ImpactSection(
+                    padding: EdgeInsets.only(top: 16, bottom: 24),
+                  ),
                 if (FeatureFlags.showImpactSummaries) ...[
                   SizedBox(height: 16),
                   DonationChart(

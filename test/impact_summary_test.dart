@@ -111,4 +111,15 @@ void main() {
     expect(breakdown.byCharity, isEmpty);
     expect(breakdown.isEmpty, isTrue);
   });
+
+  test('parses hidden public impact response with visibleOnProfile set to false', () {
+    final hidden = ImpactSummary.tryFromResponse({
+      'success': true,
+      'data': {'visibleOnProfile': false},
+    });
+
+    expect(hidden, isNotNull);
+    expect(hidden!.visibleOnProfile, isFalse);
+    expect(hidden.total.isEmpty, isTrue);
+  });
 }

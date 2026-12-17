@@ -21,6 +21,9 @@ class DonationChart extends StatelessWidget {
   final Map<String, double> donations;
   final Map<String, Color> colors;
   final List<DonationChartEntry>? entries;
+  final String? title;
+  final String? subtitle;
+  final bool showSubtitle;
 
   const DonationChart({
     super.key,
@@ -28,6 +31,9 @@ class DonationChart extends StatelessWidget {
     this.donations = const {},
     this.colors = const {},
     this.entries,
+    this.title,
+    this.subtitle,
+    this.showSubtitle = true,
   });
 
   List<DonationChartEntry> _resolvedEntries(Color fallbackColor) {
@@ -51,6 +57,8 @@ class DonationChart extends StatelessWidget {
   Widget build(BuildContext context) {
     final fallbackColor = Theme.of(context).colorScheme.onSurfaceVariant;
     final resolvedEntries = _resolvedEntries(fallbackColor);
+    final effectiveSubtitle =
+        showSubtitle ? (subtitle ?? AppStrings.profileGenerosityChangesLives) : null;
 
     final sections = resolvedEntries
         .map(
@@ -68,9 +76,9 @@ class DonationChart extends StatelessWidget {
       children: [
         ListTile(
           contentPadding: EdgeInsets.zero,
-          title: Text(AppStrings.profileYourDonationImpact),
+          title: Text(title ?? AppStrings.profileYourDonationImpact),
           titleTextStyle: Theme.of(context).textTheme.titleLarge,
-          subtitle: Text(AppStrings.profileGenerosityChangesLives),
+          subtitle: effectiveSubtitle != null ? Text(effectiveSubtitle) : null,
           subtitleTextStyle: Theme.of(context).textTheme.bodySmall,
           textColor: fallbackColor,
         ),
@@ -145,12 +153,14 @@ class LegendItem extends StatelessWidget {
           height: 12,
         ),
         const SizedBox(width: 6),
-        Text(
-          label,
-          style: TextStyle(
-            fontWeight: FontWeight.w400,
-            color: Theme.of(context).colorScheme.onSurfaceVariant,
-            fontSize: 14,
+        Flexible(
+          child: Text(
+            label,
+            style: TextStyle(
+              fontWeight: FontWeight.w400,
+              color: Theme.of(context).colorScheme.onSurfaceVariant,
+              fontSize: 14,
+            ),
           ),
         ),
       ],

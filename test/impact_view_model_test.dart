@@ -9,11 +9,28 @@ import 'package:flutter_test/flutter_test.dart';
 
 class _FakeImpactRepository implements IImpactRepository {
   final Future<Result<ImpactSummary>> Function() _respond;
+  final Future<Result<ImpactSummary>> Function(String userId)? respondUser;
+  final Future<Result<bool>> Function(bool visible)? respondVisibility;
 
-  _FakeImpactRepository(this._respond);
+  _FakeImpactRepository(
+    this._respond, {
+    this.respondUser,
+    this.respondVisibility,
+  });
 
   @override
   Future<Result<ImpactSummary>> fetchMyImpact() => _respond();
+
+  @override
+  Future<Result<ImpactSummary>> fetchUserImpact(String userId) =>
+      respondUser != null ? respondUser!(userId) : _respond();
+
+  @override
+  Future<Result<bool>> updateMyImpactVisibility({
+    required bool visibleOnProfile,
+  }) => respondVisibility != null
+      ? respondVisibility!(visibleOnProfile)
+      : Future.value(Result.success(visibleOnProfile));
 }
 
 const _summary = ImpactSummary(
@@ -161,5 +178,49 @@ void main() {
 
     expect(calls, 2);
     expect(viewModel.selectedBreakdown.totalMinor, 5200);
+  });
+
+  test('updates visibility and rolls back on failure', () async {
+    var shouldFail = false;
+    final viewModel = ImpactViewModel(
+      repository: _FakeImpactRepository(
+        () async => Result.success(_summary),
+        respondVisibility: (visible) async => shouldFail
+            ? Result.failure('Could not update your impact tracker visibility')
+            : Result.success(visible),
+      ),
+    );
+
+    await viewModel.loadImpact();
+    expect(viewModel.visibleOnProfile, isTrue);
+
+    final hideResult = await viewModel.setVisibleOnProfile(false);
+    expect(hideResult.isSuccess, isTrue);
+    expect(viewModel.visibleOnProfile, isFalse);
+
+    shouldFail = true;
+    final failedShow = await viewModel.setVisibleOnProfile(true);
+    expect(failedShow.isSuccess, isFalse);
+    expect(viewModel.visibleOnProfile, isFalse);
+  });
+
+  test('forUser loads impact for the requested public user ID', () async {
+    String? requestedUser;
+    final viewModel = ImpactViewModel.forUser(
+      repository: _FakeImpactRepository(
+        () async => throw StateError('fetchMyImpact should not be called'),
+        respondUser: (userId) async {
+          requestedUser = userId;
+          return Result.success(_summary);
+        },
+      ),
+      userId: 'seller-42',
+    );
+
+    await viewModel.loadImpact();
+
+    expect(requestedUser, 'seller-42');
+    expect(viewModel.status.type, StatusType.success);
+    expect(viewModel.selectedBreakdown.totalMinor, 3700);
   });
 }

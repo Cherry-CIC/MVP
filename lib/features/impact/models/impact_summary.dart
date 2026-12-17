@@ -69,16 +69,34 @@ class ImpactBreakdown {
 
 class ImpactSummary {
   final String currency;
+  final bool visibleOnProfile;
   final ImpactBreakdown bought;
   final ImpactBreakdown sold;
   final ImpactBreakdown total;
 
   const ImpactSummary({
     required this.currency,
+    this.visibleOnProfile = true,
     required this.bought,
     required this.sold,
     required this.total,
   });
+
+  ImpactSummary copyWith({
+    String? currency,
+    bool? visibleOnProfile,
+    ImpactBreakdown? bought,
+    ImpactBreakdown? sold,
+    ImpactBreakdown? total,
+  }) {
+    return ImpactSummary(
+      currency: currency ?? this.currency,
+      visibleOnProfile: visibleOnProfile ?? this.visibleOnProfile,
+      bought: bought ?? this.bought,
+      sold: sold ?? this.sold,
+      total: total ?? this.total,
+    );
+  }
 
   static ImpactSummary? tryFromResponse(dynamic response) {
     if (response is! Map || response['success'] == false) {
@@ -91,8 +109,10 @@ class ImpactSummary {
     }
 
     final currency = data['currency'];
+    final visible = data['visibleOnProfile'];
     return ImpactSummary(
       currency: currency is String && currency.isNotEmpty ? currency : 'GBP',
+      visibleOnProfile: visible is bool ? visible : true,
       bought: ImpactBreakdown.fromJson(data['bought']),
       sold: ImpactBreakdown.fromJson(data['sold']),
       total: ImpactBreakdown.fromJson(data['total']),

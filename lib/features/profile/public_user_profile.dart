@@ -9,6 +9,9 @@ import 'package:cherry_mvp/core/utils/result.dart';
 import 'package:cherry_mvp/features/donation/donation_page.dart';
 import 'package:cherry_mvp/features/home/home_viewmodel.dart';
 import 'package:cherry_mvp/features/home/widgets/bottom_nav_bar.dart';
+import 'package:cherry_mvp/features/impact/impact_repository.dart';
+import 'package:cherry_mvp/features/impact/impact_view_model.dart';
+import 'package:cherry_mvp/features/impact/widgets/impact_section.dart';
 import 'package:cherry_mvp/features/products/blocked_users.dart';
 import 'package:cherry_mvp/features/products/product_viewmodel.dart';
 import 'package:cherry_mvp/features/products/deleted_listings.dart';
@@ -27,8 +30,13 @@ enum _PublicProfileSafetyAction { reportUser, blockUser }
 
 class PublicUserProfile extends StatefulWidget {
   final String userId;
+  final bool? showImpactTracker;
 
-  const PublicUserProfile({super.key, required this.userId});
+  const PublicUserProfile({
+    super.key,
+    required this.userId,
+    this.showImpactTracker,
+  });
 
   @override
   State<PublicUserProfile> createState() => _PublicUserProfileState();
@@ -36,6 +44,10 @@ class PublicUserProfile extends StatefulWidget {
 
 class _PublicUserProfileState extends State<PublicUserProfile> {
   late PublicUserProfileViewModel _viewModel;
+  ImpactViewModel? _impactViewModel;
+
+  bool get _showImpactTracker =>
+      widget.showImpactTracker ?? FeatureFlags.showImpactTracker;
 
   @override
   void initState() {
@@ -51,13 +63,23 @@ class _PublicUserProfileState extends State<PublicUserProfile> {
       userId: widget.userId,
       repository: context.read<IPublicUserProfileRepository>(),
     )..loadProfile();
+
+    final impactRepository = context.read<IImpactRepository?>();
+    _impactViewModel = _showImpactTracker && impactRepository != null
+        ? ImpactViewModel.forUser(
+            repository: impactRepository,
+            userId: widget.userId,
+          )
+        : null;
   }
 
   @override
   void didUpdateWidget(covariant PublicUserProfile oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.userId != widget.userId) {
+    if (oldWidget.userId != widget.userId ||
+        oldWidget.showImpactTracker != widget.showImpactTracker) {
       _viewModel.dispose();
+      _impactViewModel?.dispose();
       _createViewModel();
     }
   }
@@ -65,7 +87,16 @@ class _PublicUserProfileState extends State<PublicUserProfile> {
   @override
   void dispose() {
     _viewModel.dispose();
+    _impactViewModel?.dispose();
     super.dispose();
+  }
+
+  Future<void> _refreshProfile() async {
+    final impactViewModel = _impactViewModel;
+    await Future.wait<void>([
+      _viewModel.loadProfile(),
+      if (impactViewModel != null) impactViewModel.loadImpact(),
+    ]);
   }
 
   @override
@@ -79,7 +110,7 @@ class _PublicUserProfileState extends State<PublicUserProfile> {
         ),
         body: SafeArea(
           child: RefreshIndicator(
-            onRefresh: _viewModel.loadProfile,
+            onRefresh: _refreshProfile,
             child: ListView(
               physics: const AlwaysScrollableScrollPhysics(),
               padding: const EdgeInsets.all(16),
@@ -210,6 +241,15 @@ class _PublicUserProfileState extends State<PublicUserProfile> {
         ];
       case PublicProfileStatus.ready:
         final user = _viewModel.user!;
+        final currentUserId = context.read<FirebaseAuth?>()?.currentUser?.uid.trim();
+        final isOwnProfile =
+            currentUserId != null &&
+            currentUserId.isNotEmpty &&
+            currentUserId == widget.userId.trim();
+        final ownImpactHidden =
+            isOwnProfile &&
+            (context.watch<ImpactViewModel?>()?.visibleOnProfile == false);
+        final publicImpactViewModel = _impactViewModel;
         return [
           Center(
             child: ExcludeSemantics(
@@ -233,6 +273,12 @@ class _PublicUserProfileState extends State<PublicUserProfile> {
             child: Text(user.username, textAlign: TextAlign.center, style: Theme.of(context).textTheme.headlineSmall),
           ),
           const SizedBox(height: 24),
+          if (publicImpactViewModel != null && !ownImpactHidden)
+            ImpactSection.publicUser(
+              viewModel: publicImpactViewModel,
+              title: '${user.username}\'s Donation Impact',
+              padding: const EdgeInsets.only(bottom: 24),
+            ),
           Semantics(
             header: true,
             child: Text(AppStrings.publicProfileListingsTitle, style: Theme.of(context).textTheme.titleMedium),
