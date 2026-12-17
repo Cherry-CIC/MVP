@@ -22,6 +22,16 @@ void main() {
         ),
         (
           method: 'GET',
+          endpoint: '/api/products/recommended?limit=20&cursor=$_secret',
+          expected: SafeHttpOperation.loadProducts,
+        ),
+        (
+          method: 'GET',
+          endpoint: '/api/products/public',
+          expected: SafeHttpOperation.loadProducts,
+        ),
+        (
+          method: 'GET',
           endpoint: '/api/products/my-products',
           expected: SafeHttpOperation.loadProfileListings,
         ),

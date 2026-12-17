@@ -84,6 +84,8 @@ class HomeScreenState extends State<HomeScreen> {
           },
           child: CustomScrollView(
             controller: _scrollController,
+            // Lets an empty or failed Home still be pulled down to refresh.
+            physics: const AlwaysScrollableScrollPhysics(),
             slivers: [
               if (FeatureFlags.showSearch)
                 SliverFloatingHeader(

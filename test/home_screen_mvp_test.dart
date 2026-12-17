@@ -305,6 +305,33 @@ void main() {
     expect(find.text(AppStrings.noProductsAvailable), findsNothing);
   });
 
+  testWidgets('an empty Home can be pulled down to refresh', (tester) async {
+    final pumped = await _pumpHomeScreen(tester);
+    await tester.pumpAndSettle();
+    expect(find.text(AppStrings.noProductsAvailable), findsOneWidget);
+    final requestsBefore = pumped.homeRepository.requestedCategoryIds.length;
+
+    await tester.fling(find.byType(CustomScrollView), const Offset(0, 400), 1000);
+    await tester.pumpAndSettle();
+
+    expect(pumped.homeRepository.requestedCategoryIds.length, requestsBefore + 1);
+  });
+
+  testWidgets('a failed Home can be pulled down to refresh', (tester) async {
+    final pumped = await _pumpHomeScreen(
+      tester,
+      fetchResult: Result.failure('technical failure'),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text(AppStrings.failedToLoadProducts), findsOneWidget);
+    final requestsBefore = pumped.homeRepository.requestedCategoryIds.length;
+
+    await tester.fling(find.byType(CustomScrollView), const Offset(0, 400), 1000);
+    await tester.pumpAndSettle();
+
+    expect(pumped.homeRepository.requestedCategoryIds.length, requestsBefore + 1);
+  });
+
   testWidgets('HomeScreen restores liked hearts from the API', (tester) async {
     tester.view.physicalSize = const Size(1200, 2400);
     tester.view.devicePixelRatio = 1;

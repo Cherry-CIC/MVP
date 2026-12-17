@@ -4,6 +4,7 @@ class ApiEndpoints {
   static const String products = '$_apiPrefix/products';
   static const String productsWithDetails = '$_apiPrefix/products/with-details';
   static const String publicProductsWithDetails = '$_apiPrefix/products/public';
+  static const String productsRecommended = '$_apiPrefix/products/recommended';
   static const String myProducts = '$_apiPrefix/products/my-products';
   static const String likedProducts = '$products/my-liked-items';
   static String productLike(String productId) =>

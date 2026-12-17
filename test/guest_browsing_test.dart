@@ -104,7 +104,7 @@ void main() {
       '/api/products/public',
       '/api/products/public/product-1/with-details',
       '/api/products/public',
-      '/api/products/with-details',
+      '/api/products/recommended',
       '/api/products/product-1/with-details',
     ]);
   });
