@@ -15,6 +15,8 @@ abstract class ApiService {
   });
   Future<Result<T>> post<T>(String endpoint, {dynamic data});
   Future<Result<T>> put<T>(String endpoint, {dynamic data});
+  Future<Result<T>> patch<T>(String endpoint, {dynamic data}) =>
+      throw UnimplementedError('PATCH requests are not supported by this client');
   Future<Result<T>> delete<T>(String endpoint, {dynamic data});
 
   Future<Result<List<int>>> getBytes(String endpoint) =>
@@ -185,6 +187,30 @@ class DioApiService implements ApiService {
       return Result.success(response.data as T);
     } on DioException catch (e) {
       return Result.failure(_handleDioError(e), statusCode: e.response?.statusCode);
+    } catch (_) {
+      SafeLog.event(
+        AppLogEvent.unexpectedPutFailure,
+        level: SafeLogLevel.severe,
+      );
+      return Result.failure(ErrorStrings.friendlyError);
+    }
+  }
+
+  @override
+  Future<Result<T>> patch<T>(String endpoint, {dynamic data}) async {
+    try {
+      final response = await _dio.patch(
+        endpoint,
+        data: data,
+        options: _safeOptions('PATCH', endpoint),
+      );
+      return Result.success(response.data as T, statusCode: response.statusCode);
+    } on DioException catch (e) {
+      return Result.failure(
+        _handleDioError(e),
+        statusCode: e.response?.statusCode,
+        errorCode: _responseErrorCode(e.response?.data),
+      );
     } catch (_) {
       SafeLog.event(
         AppLogEvent.unexpectedPutFailure,

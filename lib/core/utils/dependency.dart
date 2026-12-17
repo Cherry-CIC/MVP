@@ -29,6 +29,8 @@ import 'package:cherry_mvp/features/login/login_repository.dart';
 import 'package:cherry_mvp/features/login/login_viewmodel.dart';
 import 'package:cherry_mvp/features/forgot_password/forgot_password_repository.dart';
 import 'package:cherry_mvp/features/forgot_password/forgot_password_viewmodel.dart';
+import 'package:cherry_mvp/features/impact/impact_repository.dart';
+import 'package:cherry_mvp/features/impact/impact_view_model.dart';
 import 'package:cherry_mvp/features/orders/orders_repository.dart';
 import 'package:cherry_mvp/features/orders/orders_view_model.dart';
 import 'package:cherry_mvp/features/sales/sales_repository.dart';
@@ -205,6 +207,9 @@ List<SingleChildWidget> buildProviders(SharedPreferences prefs) {
     Provider<ISalesRepository>(
       create: (context) => SalesRepository(Provider.of<ApiService>(context, listen: false)),
     ),
+    Provider<IImpactRepository>(
+      create: (context) => ImpactRepository(Provider.of<ApiService>(context, listen: false)),
+    ),
     Provider<IProfileListingsRepository>(
       create: (context) => ProfileListingsRepository(
         Provider.of<ApiService>(context, listen: false),
@@ -361,6 +366,15 @@ List<SingleChildWidget> buildProviders(SharedPreferences prefs) {
         repository: Provider.of<IOrdersRepository>(context, listen: false),
       ),
     ),
+    ChangeNotifierProvider<ImpactViewModel>(
+      create: (context) => ImpactViewModel(
+        repository: Provider.of<IImpactRepository>(context, listen: false),
+        orderUpdates: Provider.of<OrdersViewModel>(
+          context,
+          listen: false,
+        ).resolvedOrders,
+      ),
+    ),
     ChangeNotifierProvider<SalesViewModel>(
       create: (context) => SalesViewModel(
         repository: Provider.of<ISalesRepository>(context, listen: false),
@@ -394,6 +408,7 @@ List<SingleChildWidget> buildProviders(SharedPreferences prefs) {
         final home = context.read<HomeViewModel>();
         final blockedUsers = context.read<BlockedUsers>();
         final notifications = context.read<NotificationsViewModel>();
+        final impact = context.read<ImpactViewModel>();
         return DeleteListingViewModel(
           repository: context.read<ProductRepository>(),
           deletedListings: context.read<DeletedListings>(),
@@ -411,9 +426,13 @@ List<SingleChildWidget> buildProviders(SharedPreferences prefs) {
             blockedUsers.clear();
             home.clearForAccountChange();
             notifications.clearForAccountChange();
+            impact.clear();
             if (auth.currentUser != null) {
               unawaited(blockedUsers.ensureHydrated());
               unawaited(profile.loadInitialListings());
+              if (impact.hasMountedSections) {
+                unawaited(impact.loadImpact());
+              }
             }
           },
         );
@@ -441,6 +460,7 @@ List<SingleChildWidget> buildProviders(SharedPreferences prefs) {
           Provider.of<BlockedUsers>(context, listen: false).clear();
           Provider.of<HomeViewModel>(context, listen: false).clearForAccountChange();
           Provider.of<NotificationsViewModel>(context, listen: false).clearForAccountChange();
+          Provider.of<ImpactViewModel>(context, listen: false).clear();
         },
       ),
     ),

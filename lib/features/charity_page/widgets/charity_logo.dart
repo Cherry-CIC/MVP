@@ -48,6 +48,11 @@ _Artwork? _artworkFor(String imagePath) {
   return _catalogue[path.last.substring('charities/'.length)];
 }
 
+String resolveCharityLogoPath(String imagePath) {
+  final artwork = _artworkFor(imagePath);
+  return artwork == null ? imagePath : 'assets/charity_logos/${artwork.asset}.png';
+}
+
 class CharityLogo extends StatelessWidget {
   const CharityLogo.product({super.key, required this.imagePath}) : width = 64, height = 36, padding = 3, radius = 4;
 
@@ -62,7 +67,7 @@ class CharityLogo extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final artwork = _artworkFor(imagePath);
-    final path = artwork == null ? imagePath : 'assets/charity_logos/${artwork.asset}.png';
+    final path = resolveCharityLogoPath(imagePath);
     final child = path.isEmpty
         ? null
         : ImageProviderHelper.buildImage(

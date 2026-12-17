@@ -39,4 +39,13 @@ void main() {
       '/api/charities/charity%2Fwith%20spaces',
     );
   });
+
+  test('uses impact visibility and encoded public user impact routes', () {
+    expect(ApiEndpoints.myImpact, '/api/impact/me');
+    expect(ApiEndpoints.myImpactVisibility, '/api/impact/me/visibility');
+    expect(
+      ApiEndpoints.publicUserImpact('user/with spaces'),
+      '/api/impact/users/user%2Fwith%20spaces',
+    );
+  });
 }
