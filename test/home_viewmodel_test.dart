@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:cherry_mvp/core/config/app_images.dart';
 import 'package:cherry_mvp/core/models/product.dart';
 import 'package:cherry_mvp/core/utils/utils.dart';
@@ -40,6 +42,23 @@ class _ScriptedHomeRepository implements IHomeRepository {
       throw StateError('No scripted response left');
     }
     return responses.removeAt(0);
+  }
+}
+
+/// Each fetch waits until the test completes its [Completer], to control the order of responses.
+class _ControlledHomeRepository implements IHomeRepository {
+  final pending = <Completer<Result<ProductPage>>>[];
+
+  @override
+  Future<Result<ProductPage>> fetchProducts({
+    int limit = 20,
+    String? cursor,
+    String? search,
+    String? categoryId,
+  }) {
+    final completer = Completer<Result<ProductPage>>();
+    pending.add(completer);
+    return completer.future;
   }
 }
 
@@ -331,6 +350,47 @@ void main() {
       expect(_ids(viewModel), ['a']);
       expect(viewModel.status.type, StatusType.success);
       expect(viewModel.nextCursor, 'recommended:2');
+      expect(viewModel.hasMore, isTrue);
+    });
+
+    test('overlapping refreshes that fail keep the place in the current feed', () async {
+      final repository = _ControlledHomeRepository();
+      final viewModel = HomeViewModel(homeRepository: repository);
+
+      final firstLoad = viewModel.fetchProducts();
+      repository.pending.removeAt(0).complete(_pageOf(['a'], nextCursor: 'recommended:2'));
+      await firstLoad;
+
+      // A pull-to-refresh starts, then a background refresh overlaps it and fails.
+      final pullToRefresh = viewModel.refreshProducts();
+      final backgroundRefresh = viewModel.refreshProducts();
+      repository.pending.removeAt(1).complete(Result.failure('offline'));
+      await backgroundRefresh;
+      repository.pending.removeAt(0).complete(Result.failure('offline'));
+      await pullToRefresh;
+
+      expect(_ids(viewModel), ['a']);
+      expect(viewModel.status.type, StatusType.success);
+      expect(viewModel.nextCursor, 'recommended:2');
+      expect(viewModel.hasMore, isTrue);
+    });
+
+    test('a successful refresh after a failed one keeps the new feed position', () async {
+      final repository = _ScriptedHomeRepository([
+        _pageOf(['a'], nextCursor: 'recommended:old-2'),
+        Result.failure('offline'),
+        _pageOf(['x'], nextCursor: 'recommended:new-2'),
+        Result.failure('offline'),
+      ]);
+      final viewModel = HomeViewModel(homeRepository: repository);
+
+      await viewModel.fetchProducts();
+      await viewModel.refreshProducts();
+      await viewModel.refreshProducts();
+      await viewModel.refreshProducts();
+
+      expect(_ids(viewModel), ['x']);
+      expect(viewModel.nextCursor, 'recommended:new-2');
       expect(viewModel.hasMore, isTrue);
     });
 

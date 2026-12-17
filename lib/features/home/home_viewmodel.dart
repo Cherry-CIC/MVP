@@ -58,6 +58,9 @@ class HomeViewModel extends ChangeNotifier {
   Timer? _searchDebounce;
   DateTime? _homeLoadMoreRetryAt;
   DateTime? _lastFeedRestartAt;
+  // Paging of the cards on screen, saved while a first-page refresh runs, so a failed refresh can put
+  // it back. Only the first of overlapping refreshes saves it, because later ones see the cleared values.
+  ({String? cursor, bool hasMore})? _pagingBeforeRefresh;
   int _homeRequestSequence = 0;
   int _searchRequestSequence = 0;
   bool _disposed = false;
@@ -272,6 +275,7 @@ class HomeViewModel extends ChangeNotifier {
     _searchLoadMoreError = null;
     _homeLoadMoreRetryAt = null;
     _lastFeedRestartAt = null;
+    _pagingBeforeRefresh = null;
     _status = Status.uninitialized;
     _searchStatus = Status.uninitialized;
     _recentSearchesGeneration++;
@@ -435,8 +439,7 @@ class HomeViewModel extends ChangeNotifier {
       _isRefreshing = true;
     }
     // Kept so a failed refresh that keeps the cards can still load more of the current feed.
-    final previousCursor = _nextCursor;
-    final previousHasMore = _hasMore;
+    _pagingBeforeRefresh = clearProducts ? null : (_pagingBeforeRefresh ?? (cursor: _nextCursor, hasMore: _hasMore));
     _nextCursor = null;
     _hasMore = false;
     _homeLoadMoreError = null;
@@ -505,18 +508,18 @@ class HomeViewModel extends ChangeNotifier {
         onProductsLoaded?.call(_homeProducts);
         _nextCursor = cursor;
         _hasMore = hasMore;
+        _pagingBeforeRefresh = null;
         _status = Status.success;
       } else {
         SafeLog.event(
           AppLogEvent.homeProductsLoadFailed,
           level: SafeLogLevel.warning,
         );
+        _restorePagingAfterFailedRefresh();
         if (_homeProducts.isEmpty) {
           _status = Status.failure(result.error ?? 'Failed to load products');
         } else {
           _status = Status.success;
-          _nextCursor = previousCursor;
-          _hasMore = previousHasMore;
         }
       }
     } catch (_) {
@@ -527,12 +530,11 @@ class HomeViewModel extends ChangeNotifier {
         AppLogEvent.homeProductsLoadFailed,
         level: SafeLogLevel.severe,
       );
+      _restorePagingAfterFailedRefresh();
       if (_homeProducts.isEmpty) {
         _status = Status.failure('Failed to load products');
       } else {
         _status = Status.success;
-        _nextCursor = previousCursor;
-        _hasMore = previousHasMore;
       }
     }
 
@@ -541,6 +543,14 @@ class HomeViewModel extends ChangeNotifier {
     }
     _isRefreshing = false;
     notifyListeners();
+  }
+
+  void _restorePagingAfterFailedRefresh() {
+    final saved = _pagingBeforeRefresh;
+    _pagingBeforeRefresh = null;
+    if (saved == null || _homeProducts.isEmpty) return;
+    _nextCursor = saved.cursor;
+    _hasMore = saved.hasMore;
   }
 
   Future<void> _runSearch(String query) async {
