@@ -344,8 +344,9 @@ class HomeViewModel extends ChangeNotifier {
   }
 
   /// The recommended feed's bookmark expired (after about an hour) or is invalid: start a new feed
-  /// from page one, like a pull-to-refresh, so the cards stay if that fails. If that already happened
-  /// in the last minute, stop paging instead, so a broken feed cannot loop. Pull-to-refresh still works.
+  /// from page one, like a pull-to-refresh, so the cards stay if that fails (paging then stops until a
+  /// pull-to-refresh). If that already happened in the last minute, stop paging instead, so a broken
+  /// feed cannot loop.
   Future<void> _restartExpiredFeed() async {
     _isLoadingMore = false;
     final now = DateTime.now();
@@ -353,6 +354,9 @@ class HomeViewModel extends ChangeNotifier {
     if (lastRestart == null || now.difference(lastRestart) >= feedRestartCooldown) {
       _lastFeedRestartAt = now;
       SafeLog.event(AppLogEvent.homeRecommendedFeedRestarted);
+      // Drop the expired cursor first, so a failed restart stops paging instead of retrying it.
+      _nextCursor = null;
+      _hasMore = false;
       await _fetchHomeFirstPage(clearProducts: false);
       return;
     }

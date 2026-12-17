@@ -299,12 +299,11 @@ void main() {
       expect(_ids(viewModel), ['d']);
     });
 
-    test('a restart that fails keeps the cards, then stops paging', () async {
+    test('a restart that fails keeps the cards and stops paging straight away', () async {
       final repository = _ScriptedHomeRepository([
         _pageOf(['a'], nextCursor: 'recommended:1-2'),
         _feedExpired(410),
         Result.failure('offline'),
-        _feedExpired(410),
       ]);
       final viewModel = HomeViewModel(homeRepository: repository);
 
@@ -314,14 +313,12 @@ void main() {
       expect(_ids(viewModel), ['a']);
       expect(viewModel.status.type, StatusType.success);
       expect(viewModel.isRefreshing, isFalse);
-      expect(viewModel.hasMore, isTrue);
-
-      await viewModel.loadMoreProducts();
-      await viewModel.loadMoreProducts();
-
-      expect(repository.calls, hasLength(4));
-      expect(_ids(viewModel), ['a']);
       expect(viewModel.hasMore, isFalse);
+      expect(viewModel.nextCursor, isNull);
+
+      await viewModel.loadMoreProducts();
+
+      expect(repository.calls, hasLength(3));
     });
 
     test('a refresh that throws keeps the cards and the current feed position', () async {
