@@ -192,6 +192,10 @@ class _ProfilePageState extends State<ProfilePage> {
                       showSales: salesViewModel?.sales.isNotEmpty ?? false,
                     ),
                   ),
+                if (_showImpactTracker)
+                  const ImpactSection(
+                    padding: EdgeInsets.only(top: 16, bottom: 24),
+                  ),
                 ProfileListingsSection(
                   onCreateListing: () async {
                     final posted = await context.read<NavigationProvider>().navigateTo(
@@ -202,10 +206,6 @@ class _ProfilePageState extends State<ProfilePage> {
                     }
                   },
                 ),
-                if (_showImpactTracker)
-                  const ImpactSection(
-                    padding: EdgeInsets.only(top: 16, bottom: 24),
-                  ),
                 if (FeatureFlags.showImpactSummaries) ...[
                   SizedBox(height: 16),
                   DonationChart(
