@@ -10,7 +10,8 @@ class SettingsToggleSection extends StatelessWidget {
     required this.isSwitchedHide,
     required this.toggleSwitchHide,
     this.showImpactVisibilityToggle = false,
-    this.isSwitchedImpactVisible = true,
+    this.isSwitchedImpactVisible,
+    this.retryImpactVisibility,
     this.toggleSwitchImpactVisible,
   });
 
@@ -21,7 +22,8 @@ class SettingsToggleSection extends StatelessWidget {
   final void Function(bool)? toggleSwitchHide;
 
   final bool showImpactVisibilityToggle;
-  final bool isSwitchedImpactVisible;
+  final bool? isSwitchedImpactVisible;
+  final VoidCallback? retryImpactVisibility;
   final void Function(bool)? toggleSwitchImpactVisible;
 
   @override
@@ -36,12 +38,30 @@ class SettingsToggleSection extends StatelessWidget {
         ),
         if (showImpactVisibilityToggle) ...[
           const Divider(height: 1),
-          SwitchListTile.adaptive(
-            title: Text(AppStrings.showImpactTrackerText),
-            value: isSwitchedImpactVisible,
-            onChanged: toggleSwitchImpactVisible,
-            inactiveThumbColor: Theme.of(context).colorScheme.onSurfaceVariant,
-          ),
+          if (isSwitchedImpactVisible case final visible?)
+            SwitchListTile.adaptive(
+              title: Text(AppStrings.showImpactTrackerText),
+              value: visible,
+              onChanged: toggleSwitchImpactVisible,
+              inactiveThumbColor: Theme.of(context).colorScheme.onSurfaceVariant,
+            )
+          else if (retryImpactVisibility != null)
+            ListTile(
+              title: Text(AppStrings.showImpactTrackerText),
+              subtitle: Text(AppStrings.impactVisibilityLoadError),
+              trailing: TextButton(
+                onPressed: retryImpactVisibility,
+                child: Text(AppStrings.retry),
+              ),
+            )
+          else
+            ListTile(
+              title: Text(AppStrings.showImpactTrackerText),
+              trailing: const SizedBox.square(
+                dimension: 20,
+                child: CircularProgressIndicator(strokeWidth: 2),
+              ),
+            ),
         ],
         if (FeatureFlags.showDeferredControls) ...[
           Divider(height: 1),

@@ -1,5 +1,6 @@
 import 'package:cherry_mvp/core/config/config.dart';
 import 'package:cherry_mvp/core/theme/theme_notifier.dart';
+import 'package:cherry_mvp/core/utils/status.dart';
 import 'package:cherry_mvp/features/impact/impact_view_model.dart';
 import 'package:cherry_mvp/features/settings/widgets/settings_account.dart';
 import 'package:cherry_mvp/features/settings/widgets/settings_footer.dart';
@@ -86,7 +87,12 @@ class SettingsPageState extends State<SettingsPage> {
             isSwitchedHide: isSwitchedHide,
             toggleSwitchHide: toggleSwitchHide,
             showImpactVisibilityToggle: impactViewModel != null,
-            isSwitchedImpactVisible: impactViewModel?.visibleOnProfile ?? true,
+            isSwitchedImpactVisible: impactViewModel?.status.type == StatusType.success
+                ? impactViewModel?.visibleOnProfile
+                : null,
+            retryImpactVisibility: impactViewModel?.status.type == StatusType.failure
+                ? impactViewModel?.ensureLoaded
+                : null,
             toggleSwitchImpactVisible: impactViewModel == null ||
                     impactViewModel.isUpdatingVisibility
                 ? null

@@ -498,6 +498,7 @@ class AppStrings {
   static const listListingsText = "Hide Listings";
   static const listListingsAltText = "Hide Listings";
   static const showImpactTrackerText = "Show impact tracker on profile";
+  static const impactVisibilityLoadError = 'Could not load your visibility setting.';
   static const impactVisibilityUpdateError =
       "Could not update your impact tracker visibility";
   static const deleteAccountText = "Delete Account";

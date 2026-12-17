@@ -180,6 +180,47 @@ void main() {
     expect(viewModel.selectedBreakdown.totalMinor, 5200);
   });
 
+  for (final loadFirst in [true, false]) {
+    test('refresh overlapping a save keeps new totals and saved visibility (load first: $loadFirst)', () async {
+      final load = Completer<Result<ImpactSummary>>();
+      final save = Completer<Result<bool>>();
+      final model = ImpactViewModel(
+        repository: _FakeImpactRepository(
+          () => load.future,
+          respondVisibility: (_) => save.future,
+        ),
+      );
+      addTearDown(model.dispose);
+
+      final earlierLoad = loadFirst ? model.loadImpact() : null;
+      final saving = model.setVisibleOnProfile(false);
+      final refreshing = earlierLoad ?? model.loadImpact();
+      save.complete(Result.success(false));
+      await saving;
+      load.complete(Result.success(_summary));
+      await refreshing;
+
+      expect(model.summary?.total.totalMinor, 3700);
+      expect(model.summary?.visibleOnProfile, isFalse);
+      expect(model.visibleOnProfile, isFalse);
+    });
+  }
+
+  test('reopening settings retries a failed load without duplicating successful loads', () async {
+    var calls = 0;
+    final model = ImpactViewModel(
+      repository: _FakeImpactRepository(() async => ++calls == 1
+          ? Result.failure('Offline')
+          : Result.success(_summary)),
+    );
+    addTearDown(model.dispose);
+    await model.ensureLoaded();
+    await model.ensureLoaded();
+    await model.ensureLoaded();
+    expect(calls, 2);
+    expect(model.status.type, StatusType.success);
+  });
+
   test('updates visibility and rolls back on failure', () async {
     var shouldFail = false;
     final viewModel = ImpactViewModel(

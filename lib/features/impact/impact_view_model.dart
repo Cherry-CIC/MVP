@@ -71,13 +71,15 @@ class ImpactViewModel extends ChangeNotifier {
   }
 
   Future<void> ensureLoaded() async {
-    if (_status.type == StatusType.uninitialized) {
+    if (_status.type == StatusType.uninitialized || _status.type == StatusType.failure) {
       await loadImpact();
     }
   }
 
   Future<void> loadImpact() async {
     final requestId = ++_requestId;
+    final visibilityRevision = _visibilityRequestId;
+    final saveInProgress = _isUpdatingVisibility;
     _status = Status.loading;
     _notifyIfActive();
 
@@ -90,8 +92,12 @@ class ImpactViewModel extends ChangeNotifier {
     }
 
     if (result.isSuccess && result.value != null) {
-      _summary = result.value;
-      _visibleOnProfile = result.value!.visibleOnProfile;
+      // A refresh overlapping a save may have read the old preference.
+      final refreshed = result.value!;
+      if (!saveInProgress && visibilityRevision == _visibilityRequestId) {
+        _visibleOnProfile = refreshed.visibleOnProfile;
+      }
+      _summary = refreshed.copyWith(visibleOnProfile: _visibleOnProfile);
       _status = Status.success;
     } else {
       _summary = null;

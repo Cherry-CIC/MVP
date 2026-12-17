@@ -627,6 +627,40 @@ void main() {
     expect(find.text('$longName £25.00'), findsOneWidget);
   });
 
+  testWidgets('Settings waits for saved visibility and offers retry after failure', (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    final preferences = await SharedPreferences.getInstance();
+    final first = Completer<Result<ImpactSummary>>();
+    var calls = 0;
+    final model = ImpactViewModel(
+      repository: _FakeImpactRepository(() async {
+        if (++calls == 1) return first.future;
+        return Result.success(_summary.copyWith(visibleOnProfile: false));
+      }),
+    );
+    addTearDown(model.dispose);
+    await tester.pumpWidget(
+      MultiProvider(
+        providers: [
+          ChangeNotifierProvider(create: (_) => ThemeNotifier(preferences)),
+          ChangeNotifierProvider.value(value: model),
+        ],
+        child: const MaterialApp(home: SettingsPage(showImpactTracker: true)),
+      ),
+    );
+    await tester.pump();
+    final toggle = find.widgetWithText(SwitchListTile, AppStrings.showImpactTrackerText);
+    expect(toggle, findsNothing);
+    expect(find.byType(CircularProgressIndicator), findsOneWidget);
+    first.complete(Result.failure('Offline'));
+    await tester.pumpAndSettle();
+    expect(toggle, findsNothing);
+    await tester.tap(find.text(AppStrings.retry));
+    await tester.pumpAndSettle();
+    expect(calls, 2);
+    expect(tester.widget<SwitchListTile>(toggle).value, isFalse);
+  });
+
   testWidgets('Settings toggle hides and restores the impact tracker on ProfilePage', (
     tester,
   ) async {
