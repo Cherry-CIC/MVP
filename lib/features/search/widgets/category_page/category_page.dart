@@ -9,13 +9,17 @@ import 'package:cherry_mvp/features/categories/widget/category_error_widget.dart
 import 'package:cherry_mvp/features/categories/widget/category_loading_widget.dart';
 import 'package:cherry_mvp/features/search/widgets/category_tile_widget.dart';
 
+import 'package:cherry_mvp/features/search/search_guidance.dart';
+
 class CategoryPage extends StatefulWidget {
   const CategoryPage({
     super.key,
     this.selectionMode = false,
+    this.clothingOnly = false,
     this.initialCategoryId,
   });
 
+  final bool clothingOnly;
   final bool selectionMode;
   final String? initialCategoryId;
 
@@ -69,7 +73,9 @@ class CategoryPageState extends State<CategoryPage> {
         child: Consumer<CategoryViewModel>(
           builder: (context, categoryViewModel, _) {
             final status = categoryViewModel.status;
-            final categories = categoryViewModel.categories;
+            final categories = widget.clothingOnly
+                ? categoryViewModel.categories.where((category) => isClothingCategory(category.name)).toList()
+                : categoryViewModel.categories;
 
             if (status.type == StatusType.loading) {
               return const CategoryLoadingWidget();
