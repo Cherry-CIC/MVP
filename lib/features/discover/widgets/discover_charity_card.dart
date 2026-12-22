@@ -278,6 +278,7 @@ class _CharityLogoBadge extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final fallback = Center(child: _TemporaryLogoMark(title: title));
     return Semantics(
       button: true,
       label: logoPath == null ? 'Temporary logo for $title' : '$title logo',
@@ -292,23 +293,27 @@ class _CharityLogoBadge extends StatelessWidget {
             charityImageUrl: logoPath,
           ),
         ),
-        child: Container(
+        child: SizedBox(
           width: 72,
           height: 48,
-          padding: const EdgeInsets.all(4),
-          alignment: Alignment.center,
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(8),
-            color: useDarkBackground ? Colors.black : Theme.of(context).colorScheme.surface,
+          child: Align(
+            alignment: Alignment.bottomLeft,
+            child: Container(
+              padding: const EdgeInsets.all(4),
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(8),
+                color: useDarkBackground ? Colors.black : Colors.white,
+              ),
+              child: logoPath == null
+                  ? fallback
+                  : Image.asset(
+                      logoPath!,
+                      fit: BoxFit.contain,
+                      frameBuilder: (_, child, frame, _) => frame == null ? const SizedBox.expand() : child,
+                      errorBuilder: (context, error, stackTrace) => fallback,
+                    ),
+            ),
           ),
-          clipBehavior: Clip.antiAlias,
-          child: logoPath == null
-              ? _TemporaryLogoMark(title: title)
-              : Image.asset(
-                  logoPath!,
-                  fit: BoxFit.contain,
-                  errorBuilder: (context, error, stackTrace) => _TemporaryLogoMark(title: title),
-                ),
         ),
       ),
     );
