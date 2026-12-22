@@ -54,15 +54,12 @@ String resolveCharityLogoPath(String imagePath) {
 }
 
 class CharityLogo extends StatelessWidget {
-  const CharityLogo.product({super.key, required this.imagePath}) : width = 64, height = 36, padding = 3, radius = 4;
+  const CharityLogo.product({super.key, required this.imagePath}) : _isPicker = false;
 
-  const CharityLogo.picker({super.key, required this.imagePath}) : width = 80, height = 80, padding = 5, radius = 12;
+  const CharityLogo.picker({super.key, required this.imagePath}) : _isPicker = true;
 
   final String imagePath;
-  final double width;
-  final double height;
-  final double padding;
-  final double radius;
+  final bool _isPicker;
 
   @override
   Widget build(BuildContext context) {
@@ -76,13 +73,16 @@ class CharityLogo extends StatelessWidget {
             errorWidget: const Icon(Icons.broken_image_outlined, color: Colors.black54),
           );
 
-    Widget badge(Color background) => Container(
-      width: width,
-      height: height,
-      decoration: BoxDecoration(color: background, borderRadius: BorderRadius.circular(radius)),
-      padding: EdgeInsets.all(padding),
-      child: child,
-    );
+    Widget badge(Color background) {
+      final logo = Container(
+        decoration: BoxDecoration(color: background, borderRadius: BorderRadius.circular(_isPicker ? 12 : 4)),
+        padding: EdgeInsets.all(_isPicker ? 5 : 4),
+        child: child,
+      );
+      if (_isPicker) return SizedBox.square(dimension: 80, child: logo);
+      // Keep the product's tap area stable while the background fits the artwork.
+      return SizedBox(width: 64, height: 36, child: Center(child: logo));
+    }
 
     if (artwork != null || path.isEmpty) return badge(artwork?.background ?? Colors.white);
     return _AutomaticLogoFill(key: ValueKey(path), image: ImageProviderHelper.getImageProvider(path), badge: badge);
