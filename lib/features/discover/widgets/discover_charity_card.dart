@@ -309,6 +309,7 @@ class _CharityLogoBadge extends StatelessWidget {
                   : Image.asset(
                       logoPath!,
                       fit: BoxFit.contain,
+                      frameBuilder: (_, child, frame, _) => frame == null ? const SizedBox.expand() : child,
                       errorBuilder: (context, error, stackTrace) => fallback,
                     ),
             ),

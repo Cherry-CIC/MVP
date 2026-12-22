@@ -70,6 +70,7 @@ class CharityLogo extends StatelessWidget {
         : ImageProviderHelper.buildImage(
             imagePath: path,
             fit: BoxFit.contain,
+            frameBuilder: (_, child, frame, _) => frame == null ? const SizedBox.expand() : child,
             errorWidget: const Icon(Icons.broken_image_outlined, color: Colors.black54),
           );
 

@@ -20,6 +20,8 @@ void main() {
         (AppImages.disasterAidUkIrelandLogo, false),
         (AppImages.catWelfareGroupLogo, true),
       ]) {
+        final asset = AssetImage(path);
+        await tester.runAsync(asset.evict);
         await tester.pumpWidget(
           MaterialApp(
             theme: ThemeData(brightness: brightness),
@@ -36,9 +38,10 @@ void main() {
           ),
         );
         final target = find.byKey(const ValueKey('discover-charity-logo-Charity'));
-        await tester.runAsync(() => precacheImage(AssetImage(path), tester.element(target)));
-        await tester.pumpAndSettle();
         final badge = find.descendant(of: target, matching: find.byType(Container));
+        expect(tester.getSize(badge), const Size(72, 48), reason: 'before the first frame');
+        await tester.runAsync(() => precacheImage(asset, tester.element(target)));
+        await tester.pumpAndSettle();
         final image = tester.widget<RawImage>(find.descendant(of: badge, matching: find.byType(RawImage))).image!;
         final source = Size(image.width.toDouble(), image.height.toDouble());
         final fitted = applyBoxFit(BoxFit.contain, source, const Size(64, 40)).destination;
@@ -51,6 +54,8 @@ void main() {
     });
 
     testWidgets('WaterAid fits both badges on its cream background in ${brightness.name} mode', (tester) async {
+      final asset = AssetImage(resolveCharityLogoPath(waterAid));
+      await tester.runAsync(asset.evict);
       await tester.pumpWidget(
         MaterialApp(
           theme: ThemeData(brightness: brightness),
@@ -68,6 +73,12 @@ void main() {
       final logos = find.byType(CharityLogo);
       expect(tester.getSize(logos.at(0)), const Size(64, 36));
       expect(tester.getSize(logos.at(1)), const Size(80, 80));
+      final badge = find.descendant(of: logos.first, matching: find.byType(Container));
+      expect(tester.getSize(badge), const Size(64, 36), reason: 'before the first frame');
+      await tester.runAsync(() => precacheImage(asset, tester.element(badge)));
+      await tester.pumpAndSettle();
+      expect(tester.getSize(badge).width, lessThan(36));
+      expect(tester.getSize(badge).height, 36);
       for (final image in tester.widgetList<Image>(find.descendant(of: logos, matching: find.byType(Image)))) {
         expect(image.fit, BoxFit.contain);
         expect(image.image, const AssetImage('assets/charity_logos/water_aid.png'));
@@ -88,6 +99,8 @@ void main() {
     final image = tester.widget<Image>(find.byType(Image));
     expect(image.image, const NetworkImage(other));
     expect(image.fit, BoxFit.contain);
+    final badge = find.descendant(of: find.byType(CharityLogo), matching: find.byType(Container));
+    expect(tester.getSize(badge), const Size(64, 36), reason: 'while waiting for the network image');
   });
 
   test('unfamiliar artwork uses its edge colour or white', () async {
