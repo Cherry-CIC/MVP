@@ -339,6 +339,7 @@ class ProductViewModel extends ChangeNotifier {
   Future<Result<void>> _hydrateLikedProducts(int accountStateVersion) async {
     try {
       final read = beginProductRead();
+      final visibilityRead = deletedListings?.beginRead();
 
       final blockedHydration = blockedUsers?.ensureHydrated();
       final result = await productRepository.fetchLikedProducts(
@@ -359,7 +360,12 @@ class ProductViewModel extends ChangeNotifier {
         return Result.failure(result.error ?? 'Unable to restore liked items.');
       }
 
-      cacheLikedProducts(result.value ?? const [], read: read, replace: result is! PartialLikedProducts);
+      cacheLikedProducts(
+        result.value ?? const [],
+        read: read,
+        visibilityRead: visibilityRead,
+        replace: result is! PartialLikedProducts,
+      );
       return Result.success(null);
     } finally {
       if (_likedProductsHydrationVersion == accountStateVersion) {
@@ -618,7 +624,7 @@ class ProductViewModel extends ChangeNotifier {
     notifyListeners();
   }
 
-  void cacheLikedProducts(Iterable<Product> products, {int? read, bool replace = false}) {
+  void cacheLikedProducts(Iterable<Product> products, {int? read, int? visibilityRead, bool replace = false}) {
     if (_disposed) return;
     _ensureCurrentAccount();
     final revision = read ?? beginProductRead();
@@ -628,6 +634,8 @@ class ProductViewModel extends ChangeNotifier {
     if (replace) {
       final returnedIds = products.map((p) => p.id).toSet();
       for (final id in _likedProducts.keys.toList()) {
+        // The server omits unlisted cards without removing the buyer's like.
+        if (deletedListings?.hiddenDuringRead(id, visibilityRead) == true) continue;
         if (!returnedIds.contains(id) && (_productWrites[id] ?? 0) <= revision) {
           _likedProducts.remove(id);
           _likedProductCache.remove(id);

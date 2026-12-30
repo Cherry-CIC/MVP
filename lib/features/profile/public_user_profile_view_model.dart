@@ -61,12 +61,14 @@ class PublicUserProfileViewModel extends ChangeNotifier {
 
     try {
       final reconcileCounts = beginProductLoad?.call();
+      final visibilityRead = deletedListings?.beginRead();
       final result = await repository.fetchProfile(userId);
       if (!_isCurrent(request)) return;
       if (blockedUsers?.contains(userId) == true) {
         _clearProfile();
         _status = PublicProfileStatus.unavailable;
       } else if (result.isSuccess && result.value != null) {
+        deletedListings?.reconcilePublic(result.value!.products, visibilityRead);
         _applyPage(result.value!, reconcileCounts);
         _status = PublicProfileStatus.ready;
       } else {
@@ -94,12 +96,14 @@ class PublicUserProfileViewModel extends ChangeNotifier {
 
     try {
       final reconcileCounts = beginProductLoad?.call();
+      final visibilityRead = deletedListings?.beginRead();
       final result = await repository.fetchProfile(userId, cursor: cursor);
       if (!_isCurrent(request)) return;
       if (blockedUsers?.contains(userId) == true) {
         _clearProfile();
         _status = PublicProfileStatus.unavailable;
       } else if (result.isSuccess && result.value != null) {
+        deletedListings?.reconcilePublic(result.value!.products, visibilityRead);
         _applyPage(result.value!, reconcileCounts, append: true);
         // A repeated cursor must not cause endless requests for the same page.
         if (_nextCursor == cursor) {

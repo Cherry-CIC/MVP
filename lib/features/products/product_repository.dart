@@ -80,6 +80,7 @@ class ProductRepository {
     try {
       final isGuest = _isGuest;
       final blockedHydration = isGuest ? null : blockedUsers?.ensureHydrated();
+      final visibilityRead = deletedListings?.beginRead();
       final result = await _apiService.get<dynamic>(
         isGuest || publicOnly
             ? ApiEndpoints.publicProductWithDetailsById(productId)
@@ -122,6 +123,9 @@ class ProductRepository {
         return _deletedListingFailure();
       }
 
+      if (product.status == 'active' || product.status == 'unlisted') {
+        deletedListings?.setUnlisted(product.id, product.status == 'unlisted', read: visibilityRead);
+      }
       return Result.success(product);
     } catch (_) {
       return Result.failure(failureMessage);
@@ -266,6 +270,7 @@ class ProductRepository {
       final products = <Product>[];
       var skippedRows = false;
       final seenCursors = <String>{};
+      final visibilityRead = deletedListings?.beginRead();
       String? cursor;
       do {
         final result = await _apiService.get<dynamic>(
@@ -317,6 +322,7 @@ class ProductRepository {
         cursor = next;
       } while (true);
 
+      deletedListings?.reconcilePublic(products, visibilityRead);
       final visible = _visibleLikedProducts(products);
       return skippedRows ? PartialLikedProducts(visible) : Result.success(visible);
     } catch (_) {

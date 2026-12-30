@@ -285,10 +285,15 @@ class _ProductPageState extends State<ProductPage> {
     final checkoutViewModel = context.watch<CheckoutViewModel>();
     final displayedProduct = product;
     final isOwnListing = checkoutViewModel.isOwnProduct(displayedProduct);
-    if (!isOwnListing && displayedProduct.hiddenFromPublic(context.read<DeletedListings?>())) {
+    final listings = context.read<DeletedListings?>();
+    if (!isOwnListing && displayedProduct.hiddenFromPublic(listings)) {
       return _buildUnavailableScaffold();
     }
-    final hidden = displayedProduct.status == 'unlisted';
+    // A second route can change the visibility of this retained owner snapshot.
+    final hidden =
+        isOwnListing &&
+        (displayedProduct.status == 'active' || displayedProduct.status == 'unlisted') &&
+        (listings?.isUnlisted(displayedProduct.id) ?? displayedProduct.status == 'unlisted');
     final canBuy = !isOwnListing && !displayedProduct.isSold;
     final deletion = context.watch<DeleteListingViewModel?>();
     final actionSession = deletion?.session;

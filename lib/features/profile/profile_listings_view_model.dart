@@ -99,6 +99,7 @@ class ProfileListingsViewModel extends ChangeNotifier {
     notifyListeners();
 
     try {
+      final visibilityRead = deletedListings?.beginRead();
       final result = await repository.fetchListings(
         limit: defaultPageSize,
         cursor: cursor,
@@ -117,7 +118,7 @@ class ProfileListingsViewModel extends ChangeNotifier {
             )
             .toList(growable: false);
         _listings = [..._listings, ...newListings];
-        _syncVisibility(newListings);
+        _syncVisibility(newListings, visibilityRead);
         _setPagination(page);
       } else {
         _hasLoadMoreError = true;
@@ -191,6 +192,7 @@ class ProfileListingsViewModel extends ChangeNotifier {
     notifyListeners();
 
     try {
+      final visibilityRead = deletedListings?.beginRead();
       final result = await repository.fetchListings(
         limit: defaultPageSize,
       );
@@ -202,7 +204,7 @@ class ProfileListingsViewModel extends ChangeNotifier {
       if (result.isSuccess && result.value != null) {
         final page = result.value!;
         _listings = _deduplicate(page.listings);
-        _syncVisibility(_listings);
+        _syncVisibility(_listings, visibilityRead);
         _setPagination(page);
         _status = Status.success;
       } else {
@@ -241,10 +243,10 @@ class ProfileListingsViewModel extends ChangeNotifier {
   }
 
   // Reconcile a timed-out write or a change made from another device.
-  void _syncVisibility(List<SellerListing> listings) {
+  void _syncVisibility(List<SellerListing> listings, int? read) {
     for (final listing in listings) {
       if (_accountOwnerId != null && listing.userId == _accountOwnerId && listing.canEdit) {
-        deletedListings?.setUnlisted(listing.id, listing.isHidden);
+        deletedListings?.setUnlisted(listing.id, listing.isHidden, read: read);
       }
     }
   }

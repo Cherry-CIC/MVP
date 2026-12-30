@@ -449,6 +449,7 @@ class HomeViewModel extends ChangeNotifier {
     try {
       final onProductsLoaded = beginProductLoad?.call();
       final blockedHydration = blockedUsers?.ensureHydrated(forceRefresh: !clearProducts);
+      final visibilityRead = deletedListings?.beginRead();
       final result = await homeRepository.fetchProducts(
         limit: defaultPageSize,
         categoryId: categoryId,
@@ -463,6 +464,7 @@ class HomeViewModel extends ChangeNotifier {
 
       if (result.isSuccess && result.value != null) {
         final page = result.value!;
+        deletedListings?.reconcilePublic(page.products, visibilityRead);
         final filteredByBlocked = _containsBlockedSeller(page.products);
         final seenIds = <String>{};
         final visible = <Product>[
@@ -563,6 +565,7 @@ class HomeViewModel extends ChangeNotifier {
     try {
       final onProductsLoaded = beginProductLoad?.call();
       final blockedHydration = blockedUsers?.ensureHydrated();
+      final visibilityRead = deletedListings?.beginRead();
       final result = await homeRepository.fetchProducts(
         limit: defaultPageSize,
         search: query,
@@ -578,6 +581,7 @@ class HomeViewModel extends ChangeNotifier {
 
       if (result.isSuccess && result.value != null) {
         final page = result.value!;
+        deletedListings?.reconcilePublic(page.products, visibilityRead);
         final filteredByBlocked = _containsBlockedSeller(page.products);
         final seenIds = <String>{};
         final visible = <Product>[
@@ -677,6 +681,7 @@ class HomeViewModel extends ChangeNotifier {
     while (attempts < maxPages) {
       attempts++;
       final requestedCursor = cursor;
+      final visibilityRead = deletedListings?.beginRead();
       final Result<ProductPage> result;
       try {
         result = await fetchPage(requestedCursor);
@@ -725,6 +730,7 @@ class HomeViewModel extends ChangeNotifier {
       }
 
       final page = result.value!;
+      deletedListings?.reconcilePublic(page.products, visibilityRead);
       final filteredByBlocked = _containsBlockedSeller(page.products);
       for (final product in _visibleProducts(page.products)) {
         if (seenIds.add(product.id)) {

@@ -56,18 +56,29 @@ Future<void> requestListingVisibility(
   final result = await actions.setHidden(productId, ownerId: ownerId, hidden: hidden, actionSession: actionSession);
   if (result == null || !actions.isCurrent(actionSession)) return;
 
+  var restoredOnReadback = false;
   if (result.isSuccess) {
     unawaited(profile.applyListingVisibility(productId, hidden: hidden));
     unawaited(home.refreshAfterListingEdit());
     onRefreshDetails?.call();
   } else if (result.statusCode != 401) {
     // A timeout may follow a committed write. Read back instead of retrying it.
-    unawaited(profile.refreshListings());
+    final refresh = profile.refreshListings();
     onRefreshDetails?.call();
+    if (!hidden && (result.statusCode == null || result.statusCode == 408 || result.statusCode! >= 500)) {
+      await refresh;
+      if (!actions.isCurrent(actionSession)) return;
+      restoredOnReadback =
+          !profile.hasRefreshError &&
+          !profile.isRefreshing &&
+          !actions.deletedListings.hiddenFromPublic(productId) &&
+          profile.listings.any((item) => item.id == productId && item.userId == ownerId && item.status == 'active');
+      if (restoredOnReadback) unawaited(home.refreshAfterListingEdit());
+    }
   }
 
   if (!messenger.mounted) return;
-  final message = switch ((result.isSuccess, result.statusCode, result.errorCode)) {
+  final message = switch ((result.isSuccess || restoredOnReadback, result.statusCode, result.errorCode)) {
     (true, _, _) => hidden ? 'Listing hidden' : 'Listing restored',
     (_, 401, _) => 'Please sign in again to change this listing.',
     (_, 403, _) => 'Only the owner can change this listing.',

@@ -83,6 +83,97 @@ void main() {
 
   tearDown(() => deletedListings.dispose());
 
+  test('only a fresh active response can clear a hide, and never a deletion', () async {
+    final stale = Completer<Result<ProductPage>>();
+    final active = Product.fromJson({...publicProfileProduct('coat').toJson(), 'status': 'active'});
+    final page = ProductPage(products: [active], limit: 20, nextCursor: null, hasMore: false);
+    final repository = _HomeRepository()
+      ..responses.addAll([
+        stale.future,
+        Future.value(Result.success(_homePage(['coat']))),
+        Future.value(Result.success(page)),
+        Future.value(Result.success(page)),
+      ]);
+    final home = HomeViewModel(homeRepository: repository, deletedListings: deletedListings);
+    addTearDown(home.dispose);
+    final loading = home.fetchProducts();
+    deletedListings.setUnlisted('coat', true);
+    stale.complete(Result.success(page));
+    await loading;
+    expect(home.products, isEmpty);
+    home.clearForAccountChange();
+    await home.fetchProducts();
+    expect(home.products, isEmpty, reason: 'Missing status cannot prove restoration');
+    await home.refreshProducts();
+    expect(home.products, [active]);
+    expect(deletedListings.hiddenFromPublic('coat'), isFalse);
+    deletedListings.add('coat');
+    await home.refreshProducts();
+    expect(home.products, isEmpty);
+    expect(deletedListings.contains('coat'), isTrue);
+  });
+
+  test('a complete liked-items refresh keeps the hidden heart but clears genuine omissions', () async {
+    final coat = publicProfileProduct('coat');
+    final latePage = Completer<Result<List<Product>>>();
+    final repository = _ProductRepository()
+      ..responses.addAll([
+        Future.value(Result.success([coat, publicProfileProduct('removed')])),
+        latePage.future,
+        Future.value(Result.success([])),
+      ]);
+    final products = ProductViewModel(
+      productRepository: repository,
+      navigator: NavigationProvider(),
+      deletedListings: deletedListings,
+    );
+    final likes = LikedItemsViewModel(
+      productRepository: repository,
+      productViewModel: products,
+      deletedListings: deletedListings,
+    );
+    addTearDown(products.dispose);
+    addTearDown(likes.dispose);
+    await likes.loadLikedProducts();
+    final loading = likes.loadLikedProducts();
+    deletedListings.setUnlisted('coat', true);
+    expect(likes.products.map((p) => p.id), ['removed']);
+    latePage.complete(Result.success([]));
+    await loading;
+    expect(likes.products, isEmpty);
+    expect(products.cachedLikedProducts, isEmpty);
+    expect(products.isProductLiked('removed'), isFalse);
+    expect(products.isProductLiked('coat'), isTrue);
+    final restoring = deletedListings.beginRead();
+    final refreshing = likes.loadLikedProducts();
+    deletedListings.setUnlisted('coat', false, read: restoring);
+    await refreshing;
+    expect(likes.products, [coat]);
+    expect(products.isProductLiked('coat'), isTrue);
+    repository.responses.add(Future.value(Result.success([])));
+    await products.hydrateLikedProducts();
+    expect(products.isProductLiked('coat'), isFalse);
+  });
+
+  test('a response requested while hidden cannot erase a heart after restoration', () async {
+    final coat = publicProfileProduct('coat');
+    final pending = Completer<Result<List<Product>>>();
+    final repository = _ProductRepository()..responses.add(pending.future);
+    final products = ProductViewModel(
+      productRepository: repository,
+      navigator: NavigationProvider(),
+      deletedListings: deletedListings,
+    )..cacheLikedProducts([coat]);
+    addTearDown(products.dispose);
+    deletedListings.setUnlisted('coat', true);
+    final loading = products.hydrateLikedProducts();
+    deletedListings.setUnlisted('coat', false);
+    pending.complete(Result.success([]));
+    await loading;
+    expect(products.isProductLiked('coat'), isTrue);
+    expect(products.cachedLikedProducts, [coat]);
+  });
+
   testWidgets('hide filters stale home, search, likes and public profile results until restored', (tester) async {
     final cards = [publicProfileProduct('coat'), publicProfileProduct('other')];
     final stale = Completer<Result<ProductPage>>();
@@ -132,7 +223,7 @@ void main() {
     expect(products.isProductLiked('coat'), isTrue);
     deletedListings.setUnlisted('coat', false);
     await Future.wait([home.refreshProducts(), public.loadProfile()]);
-    for (final list in [home.products, public.products, products.cachedLikedProducts]) {
+    for (final list in [home.products, public.products, likes.products, products.cachedLikedProducts]) {
       expect(list.map((p) => p.id), ['coat', 'other']);
     }
     deletedListings.add('coat');

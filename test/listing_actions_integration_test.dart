@@ -111,6 +111,8 @@ class _Profile implements IProfileListingsRepository {
 }
 
 class _Home implements home.IHomeRepository {
+  _Home(this.products);
+  final _Products products;
   int reads = 0;
   @override
   Future<Result<home.ProductPage>> fetchProducts({
@@ -120,7 +122,14 @@ class _Home implements home.IHomeRepository {
     String? categoryId,
   }) async {
     reads++;
-    return Result.success(const home.ProductPage(products: [_product], limit: 20, nextCursor: null, hasMore: false));
+    return Result.success(
+      home.ProductPage(
+        products: [if (products.current.status == 'active') products.current],
+        limit: 20,
+        nextCursor: null,
+        hasMore: false,
+      ),
+    );
   }
 }
 
@@ -176,7 +185,7 @@ class _Harness {
   String uid;
   final nav = NavigationProvider();
   final deleted = DeletedListings();
-  final homeRepo = _Home();
+  late final homeRepo = _Home(products);
   late final _Products products;
   late final _Profile profileRepo;
   late final ProfileListingsViewModel profile;
@@ -264,6 +273,67 @@ Future<void> _changeVisibility(WidgetTester tester, String action) async {
 }
 
 void main() {
+  for (final initiallyHidden in [false, true]) {
+    testWidgets('retained owner details reflect a second route’s ${initiallyHidden ? "restore" : "hide"}', (
+      tester,
+    ) async {
+      await tester.binding.setSurfaceSize(const Size(390, 844));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      final h = _Harness();
+      if (initiallyHidden) h.products.current = Product.fromJson({..._product.toJson(), 'status': 'unlisted'});
+      await h.pump(tester);
+      await tester.tap(find.text('Blue jacket'));
+      await tester.pumpAndSettle();
+      unawaited(h.nav.navigateTo(AppRoutes.product, arguments: h.products.current));
+      await tester.pumpAndSettle();
+      await _changeVisibility(tester, initiallyHidden ? 'Restore' : 'Hide');
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Only you can see'), initiallyHidden ? findsNothing : findsOneWidget);
+      await _openVisibility(tester, initiallyHidden ? 'Hide' : 'Restore');
+      expect(h.products.visibilityRequests, [!initiallyHidden]);
+    });
+  }
+
+  testWidgets('a timed-out restore confirmed on readback refreshes Home and the current search once', (tester) async {
+    final h = _Harness();
+    h.products.current = Product.fromJson({..._product.toJson(), 'status': 'unlisted'});
+    await h.pump(tester);
+    h.homeVm.updateSearchText('jacket');
+    await tester.pump(HomeViewModel.searchDebounceDuration);
+    expect(h.homeVm.searchProducts, isEmpty);
+    h.products.visibilityResponse = () async {
+      h.products.current = _product;
+      return Result.failure('Timed out');
+    };
+    await _changeVisibility(tester, 'Restore');
+    expect(h.products.visibilityRequests, [false]);
+    expect(h.profile.listings.single.status, 'active');
+    expect(h.homeVm.products, [_product]);
+    expect(h.homeVm.searchProducts, [_product]);
+    expect(h.homeRepo.reads, 3);
+    expect(find.text('Listing restored'), findsOneWidget);
+  });
+
+  for (final failRefresh in [false, true]) {
+    testWidgets('a timeout with ${failRefresh ? "failed" : "still hidden"} readback does not refresh Home', (
+      tester,
+    ) async {
+      final h = _Harness();
+      h.products.current = Product.fromJson({..._product.toJson(), 'status': 'unlisted'});
+      await h.pump(tester);
+      h.profileRepo.failRefresh = failRefresh;
+      h.products.visibilityResponse = () async => Result.failure('Timed out', statusCode: 408);
+      await _changeVisibility(tester, 'Restore');
+      expect(h.products.visibilityRequests, [false]);
+      expect(h.profileRepo.reads, 2);
+      expect(h.deleted.hiddenFromPublic('listing'), isTrue);
+      expect(h.homeRepo.reads, 0);
+      expect(find.text('Listing restored'), findsNothing);
+      expect(find.textContaining('We couldn’t confirm'), findsOneWidget);
+    });
+  }
+
   testWidgets('hide on the profile, restore on details and keep the same seller card', (tester) async {
     await tester.binding.setSurfaceSize(const Size(390, 844));
     addTearDown(() => tester.binding.setSurfaceSize(null));
