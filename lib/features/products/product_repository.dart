@@ -128,6 +128,33 @@ class ProductRepository {
     }
   }
 
+  Future<Result<void>> setListingHidden(String productId, {required String ownerId, required bool hidden}) async {
+    const failure = 'We couldn’t confirm the change. Refresh your listings to check.';
+    if (_validateProductId(productId) != null || ownerId.trim().isEmpty || deletedListings?.contains(productId) == true) {
+      return Result.failure(failure);
+    }
+    try {
+      final result = await _apiService.post<dynamic>(
+        hidden ? ApiEndpoints.unlistProduct(productId) : ApiEndpoints.relistProduct(productId),
+      );
+      if (!result.isSuccess) {
+        return Result.failure(failure, statusCode: result.statusCode, errorCode: result.errorCode);
+      }
+      final response = result.value;
+      final data = response is Map && response['success'] == true ? response['data'] : null;
+      if (result.statusCode != 200 ||
+          data is! Map ||
+          data['id'] != productId ||
+          data['userId'] != ownerId ||
+          data['status'] != (hidden ? 'unlisted' : 'active')) {
+        return Result.failure(failure);
+      }
+      return Result.success(null, statusCode: 200);
+    } catch (_) {
+      return Result.failure(failure);
+    }
+  }
+
   Future<Result<void>> deleteProduct(String productId) async {
     final validationError = _validateProductId(productId);
     if (validationError != null) {
@@ -302,7 +329,7 @@ class ProductRepository {
     return [
       for (final product in products)
         if (blockedUsers?.contains(product.userId) != true &&
-            deletedListings?.contains(product.id) != true &&
+            !product.hiddenFromPublic(deletedListings) &&
             seen.add(product.id))
           product,
     ];

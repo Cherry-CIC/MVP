@@ -7,6 +7,7 @@ import 'package:cherry_mvp/features/products/delete_listing_view_model.dart';
 import 'package:cherry_mvp/features/products/edit_listing/edit_listing_page.dart';
 import 'package:cherry_mvp/features/products/product_viewmodel.dart';
 import 'package:cherry_mvp/features/products/request_listing_deletion.dart';
+import 'package:cherry_mvp/features/products/request_listing_visibility.dart';
 import 'package:cherry_mvp/features/products/widgets/listing_actions_menu.dart';
 import 'package:cherry_mvp/features/home/home_viewmodel.dart';
 import 'package:cherry_mvp/features/profile/models/seller_listing.dart';
@@ -158,6 +159,16 @@ class ProfileListingsSection extends StatelessWidget {
       listingName: listing.name.isEmpty ? AppStrings.profileListingUntitled : listing.name,
       busy: actions.isPending(listing.id),
       onEdit: listing.canEdit ? () => _editListing(context, listing.id, session) : null,
+      hidden: listing.isHidden,
+      onChangeVisibility: listing.canEdit && listing.userId == ownerId
+          ? () => requestListingVisibility(
+              context,
+              productId: listing.id,
+              ownerId: ownerId!,
+              hidden: !listing.isHidden,
+              actionSession: session,
+            )
+          : null,
       onDelete: canDelete
           ? () => requestListingDeletion(
               context,

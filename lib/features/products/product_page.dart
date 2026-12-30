@@ -6,6 +6,7 @@ import 'package:cherry_mvp/features/products/blocked_users.dart';
 import 'package:cherry_mvp/features/products/deleted_listings.dart';
 import 'package:cherry_mvp/features/products/delete_listing_view_model.dart';
 import 'package:cherry_mvp/features/products/request_listing_deletion.dart';
+import 'package:cherry_mvp/features/products/request_listing_visibility.dart';
 import 'package:cherry_mvp/features/products/widgets/listing_actions_menu.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
@@ -165,7 +166,7 @@ class _ProductPageState extends State<ProductPage> {
         _hydratedDetailsRequestId != requestedId) {
       return;
     }
-    if (result.errorCode == 'LISTING_NOT_FOUND') {
+    if (result.statusCode == 404 || result.errorCode == 'LISTING_NOT_FOUND') {
       setState(() => _hydratedListingUnavailable = true);
       return;
     }
@@ -228,7 +229,7 @@ class _ProductPageState extends State<ProductPage> {
         }
 
         final result = snapshot.data;
-        if (result?.errorCode == 'LISTING_NOT_FOUND') {
+        if (result?.statusCode == 404 || result?.errorCode == 'LISTING_NOT_FOUND') {
           return _buildUnavailableScaffold();
         }
         if (snapshot.hasError || result == null || !result.isSuccess || result.value == null) {
@@ -284,6 +285,10 @@ class _ProductPageState extends State<ProductPage> {
     final checkoutViewModel = context.watch<CheckoutViewModel>();
     final displayedProduct = product;
     final isOwnListing = checkoutViewModel.isOwnProduct(displayedProduct);
+    if (!isOwnListing && displayedProduct.hiddenFromPublic(context.read<DeletedListings?>())) {
+      return _buildUnavailableScaffold();
+    }
+    final hidden = displayedProduct.status == 'unlisted';
     final canBuy = !isOwnListing && !displayedProduct.isSold;
     final deletion = context.watch<DeleteListingViewModel?>();
     final actionSession = deletion?.session;
@@ -333,6 +338,17 @@ class _ProductPageState extends State<ProductPage> {
                     listingName: displayedProduct.name,
                     busy: deletion?.isPending(displayedProduct.id) ?? false,
                     onEdit: canEdit ? () => _editListing(displayedProduct) : null,
+                    hidden: hidden,
+                    onChangeVisibility: canEdit && canDelete
+                        ? () => requestListingVisibility(
+                            context,
+                            productId: displayedProduct.id,
+                            ownerId: displayedProduct.userId!,
+                            hidden: !hidden,
+                            actionSession: actionSession!,
+                            onRefreshDetails: () => _refreshProduct(displayedProduct.id),
+                          )
+                        : null,
                     onDelete: canDelete
                         ? () => requestListingDeletion(
                             context,
@@ -357,6 +373,19 @@ class _ProductPageState extends State<ProductPage> {
           SliverList.list(
             children: [
               if (displayedProduct.isSold) SoldListingBanner(showSellerMessage: isOwnListing),
+              if (hidden)
+                ColoredBox(
+                  color: Theme.of(context).colorScheme.secondaryContainer,
+                  child: Padding(
+                    padding: const EdgeInsets.all(16),
+                    child: Text(
+                      'Hidden · Only you can see this listing.',
+                      style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                        color: Theme.of(context).colorScheme.onSecondaryContainer,
+                      ),
+                    ),
+                  ),
+                ),
               FutureBuilder<PublicUser?>(
                 future: sellerLoad,
                 builder: (context, snapshot) {

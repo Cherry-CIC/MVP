@@ -83,6 +83,99 @@ void main() {
 
   tearDown(() => deletedListings.dispose());
 
+  testWidgets('hide filters stale home, search, likes and public profile results until restored', (tester) async {
+    final cards = [publicProfileProduct('coat'), publicProfileProduct('other')];
+    final stale = Completer<Result<ProductPage>>();
+    final homeRepo = _HomeRepository()
+      ..responses.addAll([
+        Future.value(Result.success(_homePage(['coat', 'other']))),
+        stale.future,
+        Future.value(Result.success(_homePage(['coat', 'other']))),
+      ]);
+    final home = HomeViewModel(homeRepository: homeRepo, deletedListings: deletedListings);
+    final public = PublicUserProfileViewModel(
+      userId: 'seller',
+      repository: FakePublicProfileRepository((_, _) => Result.success(publicProfilePage(products: cards))),
+      deletedListings: deletedListings,
+    );
+    final repository = _ProductRepository()..responses.add(Future.value(Result.success(cards)));
+    final products = ProductViewModel(
+      productRepository: repository,
+      navigator: NavigationProvider(),
+      deletedListings: deletedListings,
+    );
+    final likes = LikedItemsViewModel(
+      productRepository: repository,
+      productViewModel: products,
+      deletedListings: deletedListings,
+    );
+    addTearDown(home.dispose);
+    addTearDown(public.dispose);
+    addTearDown(products.dispose);
+    addTearDown(likes.dispose);
+    await Future.wait([home.fetchProducts(), public.loadProfile(), likes.loadLikedProducts()]);
+    home.updateSearchText('coat');
+    await tester.pump(HomeViewModel.searchDebounceDuration);
+    deletedListings.setUnlisted('coat', true);
+    stale.complete(Result.success(_homePage(['coat', 'other'])));
+    await tester.pump();
+    for (final list in [
+      home.products,
+      home.searchProducts,
+      public.products,
+      likes.products,
+      products.cachedLikedProducts,
+    ]) {
+      expect(list.map((p) => p.id), ['other']);
+    }
+    expect(deletedListings.contains('coat'), isFalse);
+    expect(products.isProductLiked('coat'), isTrue);
+    deletedListings.setUnlisted('coat', false);
+    await Future.wait([home.refreshProducts(), public.loadProfile()]);
+    for (final list in [home.products, public.products, products.cachedLikedProducts]) {
+      expect(list.map((p) => p.id), ['coat', 'other']);
+    }
+    deletedListings.add('coat');
+    deletedListings.setUnlisted('coat', false);
+    expect(deletedListings.hiddenFromPublic('coat'), isTrue);
+  });
+
+  test('seller visibility keeps later pages and supersedes a stale refresh', () async {
+    const coat = SellerListing(
+      id: 'coat', name: 'Coat', imageUrls: [], price: 7, userId: 'seller', status: 'active', number: 1,
+    );
+    const page = ProfileListingsPage(listings: [coat], limit: 20, nextCursor: null, hasMore: false);
+    final stale = Completer<Result<ProfileListingsPage>>();
+    final repository = _ListingsRepository()
+      ..responses.addAll([
+        Future.value(Result.success(_listingsPage(['first'], hasMore: true))),
+        Future.value(Result.success(page)),
+        stale.future,
+        Future.value(Result.failure('Refresh failed')),
+      ]);
+    final model = ProfileListingsViewModel(
+      repository: repository,
+      deletedListings: deletedListings,
+      currentUserIdProvider: () => 'seller',
+    );
+    addTearDown(model.dispose);
+    await model.loadInitialListings();
+    await model.loadMoreListings();
+    await model.applyListingVisibility('coat', hidden: true);
+    expect(model.listings.map((p) => p.id), ['first', 'coat']);
+    expect(model.listings.last.isHidden, isTrue);
+    expect(repository.requests, 2);
+    await model.applyListingVisibility('coat', hidden: false);
+    final oldRequest = model.refreshListings();
+    deletedListings.setUnlisted('coat', true);
+    await model.applyListingVisibility('coat', hidden: true);
+    stale.complete(Result.success(page));
+    await oldRequest;
+    expect(model.listings.last.isHidden, isTrue);
+    expect(deletedListings.hiddenFromPublic('coat'), isTrue);
+    expect(model.hasRefreshError, isTrue);
+  });
+
   testWidgets('home and search first pages filter deletion completed during their requests', (tester) async {
     final homeResponse = Completer<Result<ProductPage>>();
     final searchResponse = Completer<Result<ProductPage>>();

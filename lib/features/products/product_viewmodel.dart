@@ -933,7 +933,7 @@ class ProductViewModel extends ChangeNotifier {
 
   bool isSellerBlocked(String? userId) => blockedUsers?.contains(userId) == true;
 
-  bool isProductHidden(Product product) => isProductDeleted(product.id) || isSellerBlocked(product.userId);
+  bool isProductHidden(Product product) => product.hiddenFromPublic(deletedListings) || isSellerBlocked(product.userId);
 
   void _removeDeletedListings() {
     if (_disposed) return;

@@ -762,7 +762,7 @@ class HomeViewModel extends ChangeNotifier {
   List<Product> _visibleProducts(Iterable<Product> products) => products
       .where(
         (product) =>
-            deletedListings?.contains(product.id) != true &&
+            !product.hiddenFromPublic(deletedListings) &&
             blockedUsers?.contains(product.userId) != true,
       )
       .toList(growable: false);

@@ -14,13 +14,18 @@ class SellerListingCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final displayName = listing.name.isEmpty ? AppStrings.profileListingUntitled : listing.name;
+    final badge = listing.isSold
+        ? AppStrings.productSold
+        : listing.isHidden
+        ? 'Hidden'
+        : null;
     final priceLabel = listing.price == null
         ? AppStrings.profileListingPriceUnavailable
         : '£${listing.price!.toStringAsFixed(2)}';
 
     final content = Semantics(
       container: true,
-      label: '$displayName. $priceLabel.${listing.isSold ? ' ${AppStrings.productSold}.' : ''}',
+      label: '$displayName. $priceLabel.${badge == null ? '' : ' $badge.'}',
       button: onTap != null,
       onTap: onTap,
       child: InkWell(
@@ -49,22 +54,30 @@ class SellerListingCard extends StatelessWidget {
                       fit: StackFit.expand,
                       children: [
                         _ListingImage(imageUrls: listing.imageUrls),
-                        if (listing.isSold)
+                        if (badge != null)
                           PositionedDirectional(
                             start: 8,
+                            end: 8,
                             bottom: 8,
-                            child: DecoratedBox(
-                              decoration: BoxDecoration(
-                                color: AppColors.soldGreen,
-                                borderRadius: BorderRadius.circular(8),
-                              ),
-                              child: Padding(
-                                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                                child: Text(
-                                  AppStrings.productSold,
-                                  style: Theme.of(context).textTheme.labelLarge?.copyWith(
-                                    color: AppColors.white,
-                                    fontWeight: FontWeight.w700,
+                            child: Align(
+                              alignment: AlignmentDirectional.centerStart,
+                              child: DecoratedBox(
+                                decoration: BoxDecoration(
+                                  color: listing.isSold
+                                      ? AppColors.soldGreen
+                                      : Theme.of(context).colorScheme.inverseSurface,
+                                  borderRadius: BorderRadius.circular(8),
+                                ),
+                                child: Padding(
+                                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                                  child: Text(
+                                    badge,
+                                    style: Theme.of(context).textTheme.labelLarge?.copyWith(
+                                      color: listing.isSold
+                                          ? AppColors.white
+                                          : Theme.of(context).colorScheme.onInverseSurface,
+                                      fontWeight: FontWeight.w700,
+                                    ),
                                   ),
                                 ),
                               ),

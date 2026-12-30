@@ -143,13 +143,13 @@ class PublicUserProfileViewModel extends ChangeNotifier {
             ]
             .where(
               (product) =>
-                  deletedListings?.contains(product.id) != true &&
+                  !product.hiddenFromPublic(deletedListings) &&
                   blockedUsers?.contains(product.userId) != true &&
                   seenIds.add(product.id),
             )
             .toList(growable: false);
     reconcileCounts?.call(page.products.where((product) =>
-        deletedListings?.contains(product.id) != true && blockedUsers?.contains(product.userId) != true));
+        !product.hiddenFromPublic(deletedListings) && blockedUsers?.contains(product.userId) != true));
     final cursor = page.nextCursor?.trim();
     _nextCursor = cursor == null || cursor.isEmpty ? null : cursor;
     _hasMore = page.hasMore && _nextCursor != null;
@@ -171,7 +171,7 @@ class PublicUserProfileViewModel extends ChangeNotifier {
   void _removeDeletedListings() {
     if (_disposed) return;
     final products = _products
-        .where((product) => deletedListings?.contains(product.id) != true)
+        .where((product) => !product.hiddenFromPublic(deletedListings))
         .toList(growable: false);
     if (products.length == _products.length) return;
     _products = products;

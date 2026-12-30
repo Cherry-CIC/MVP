@@ -122,6 +122,12 @@ void main() {
     deletedListings.add('p1');
     expect(vm.products.map((p) => p.id), ['p2']);
 
+    deletedListings.setUnlisted('p2', true);
+    expect(vm.products, isEmpty);
+    deletedListings.setUnlisted('p2', false);
+    await vm.refresh();
+    expect(vm.products.map((p) => p.id), ['p2']);
+
     vm.markBlocked();
     expect(vm.status, CharityProfileStatus.blocked);
     expect(vm.products, isEmpty);

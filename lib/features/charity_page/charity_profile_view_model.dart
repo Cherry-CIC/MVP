@@ -383,7 +383,7 @@ class CharityProfileViewModel extends ChangeNotifier {
     return items.where(
       (product) =>
           product.charityId == charityId &&
-          deletedListings?.contains(product.id) != true &&
+          !product.hiddenFromPublic(deletedListings) &&
           blockedUsers?.contains(product.userId) != true,
     );
   }
@@ -393,7 +393,7 @@ class CharityProfileViewModel extends ChangeNotifier {
     final filtered = _products
         .where(
           (product) =>
-              deletedListings?.contains(product.id) != true &&
+              !product.hiddenFromPublic(deletedListings) &&
               blockedUsers?.contains(product.userId) != true,
         )
         .toList(growable: false);

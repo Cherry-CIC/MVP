@@ -60,6 +60,21 @@ class ProfileListingsViewModel extends ChangeNotifier {
     await _fetchFirstPage(clearListings: false, supersedeInFlight: true);
   }
 
+  /// Keep the seller's position, even for a card on a later page.
+  Future<void> applyListingVisibility(String id, {required bool hidden}) async {
+    if (_disposed) return;
+    updateCurrentAccount();
+    _listings = [
+      for (final listing in _listings)
+        if (listing.id == id && listing.canEdit) listing.withVisibility(hidden: hidden) else listing,
+    ];
+    notifyListeners();
+    // A request started before the change may still contain the old status.
+    if (_isFirstPageLoading || (_isLoadingMore && !_listings.any((listing) => listing.id == id))) {
+      await refreshListings();
+    }
+  }
+
   /// An edited listing must not retain its old card if the refresh fails.
   Future<void> refreshAfterListingEdit() async {
     _isRefreshing = false;
@@ -96,10 +111,13 @@ class ProfileListingsViewModel extends ChangeNotifier {
       if (result.isSuccess && result.value != null) {
         final page = result.value!;
         final seenIds = _listings.map((listing) => listing.id).toSet();
-        final newListings = page.listings.where(
-          (listing) => deletedListings?.contains(listing.id) != true && seenIds.add(listing.id),
-        );
+        final newListings = page.listings
+            .where(
+              (listing) => deletedListings?.contains(listing.id) != true && seenIds.add(listing.id),
+            )
+            .toList(growable: false);
         _listings = [..._listings, ...newListings];
+        _syncVisibility(newListings);
         _setPagination(page);
       } else {
         _hasLoadMoreError = true;
@@ -184,6 +202,7 @@ class ProfileListingsViewModel extends ChangeNotifier {
       if (result.isSuccess && result.value != null) {
         final page = result.value!;
         _listings = _deduplicate(page.listings);
+        _syncVisibility(_listings);
         _setPagination(page);
         _status = Status.success;
       } else {
@@ -219,6 +238,15 @@ class ProfileListingsViewModel extends ChangeNotifier {
     return listings
         .where((listing) => deletedListings?.contains(listing.id) != true && seenIds.add(listing.id))
         .toList(growable: false);
+  }
+
+  // Reconcile a timed-out write or a change made from another device.
+  void _syncVisibility(List<SellerListing> listings) {
+    for (final listing in listings) {
+      if (_accountOwnerId != null && listing.userId == _accountOwnerId && listing.canEdit) {
+        deletedListings?.setUnlisted(listing.id, listing.isHidden);
+      }
+    }
   }
 
   void _setPagination(ProfileListingsPage page) {

@@ -286,12 +286,10 @@ class LikedItemsViewModel extends ChangeNotifier {
     return normalizedName.isNotEmpty ? normalizedName : charity.id.trim();
   }
 
-  bool _isDeleted(String id) => deletedListings?.contains(id) == true || productViewModel.isProductDeleted(id);
-
-  bool _isSellerBlocked(String? userId) =>
-      blockedUsers?.contains(userId) == true || productViewModel.isSellerBlocked(userId);
-
-  bool _isHidden(Product product) => _isDeleted(product.id) || _isSellerBlocked(product.userId);
+  bool _isHidden(Product product) =>
+      product.hiddenFromPublic(deletedListings) ||
+      blockedUsers?.contains(product.userId) == true ||
+      productViewModel.isProductHidden(product);
 
   void _removeHiddenListings() {
     if (_disposed) return;
