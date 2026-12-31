@@ -16,6 +16,7 @@ class ImageProviderHelper {
     double? width,
     double? height,
     BoxFit fit = BoxFit.cover,
+    ImageFrameBuilder? frameBuilder,
     Widget? errorWidget,
     Widget? loadingWidget,
     BorderRadius? borderRadius,
@@ -28,6 +29,7 @@ class ImageProviderHelper {
           width: width,
           height: height,
           fit: fit,
+          frameBuilder: frameBuilder,
           errorBuilder: (context, error, stackTrace) {
             return errorWidget ??
                 Icon(
@@ -57,6 +59,7 @@ class ImageProviderHelper {
           width: width,
           height: height,
           fit: fit,
+          frameBuilder: frameBuilder,
           errorBuilder: (context, error, stackTrace) {
             return errorWidget ??
                 Icon(
