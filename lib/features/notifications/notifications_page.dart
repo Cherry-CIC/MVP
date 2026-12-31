@@ -5,6 +5,7 @@ import 'package:cherry_mvp/features/notifications/models/notification_item.dart'
 import 'package:cherry_mvp/features/notifications/notifications_view_model.dart';
 import 'package:cherry_mvp/features/notifications/widgets/notification_tile.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_svg/flutter_svg.dart';
 import 'package:provider/provider.dart';
 import 'package:cherry_mvp/core/utils/status.dart';
 
@@ -64,7 +65,7 @@ class _NotificationsPageState extends State<NotificationsPage> {
               : viewModel.status.type == StatusType.failure && viewModel.notifications.isEmpty
               ? _ErrorState(onRetry: viewModel.loadNotifications)
               : viewModel.notifications.isEmpty
-              ? const EmptyStateCard(message: 'No notifications yet.')
+              ? const _EmptyNotifications()
               : RefreshIndicator(
                   onRefresh: viewModel.refresh,
                   child: ListView.separated(
@@ -103,6 +104,60 @@ class _NotificationsPageState extends State<NotificationsPage> {
                 ),
         );
       },
+    );
+  }
+}
+
+class _EmptyNotifications extends StatelessWidget {
+  const _EmptyNotifications();
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    if (theme.brightness == Brightness.light) {
+      return const EmptyStateCard(message: 'No notifications yet.');
+    }
+
+    return Center(
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            SvgPicture.asset(
+              'assets/images/empty_notifications_dark.svg',
+              width: 146,
+              height: 114,
+              excludeFromSemantics: true,
+            ),
+            const SizedBox(height: 22),
+            Text(
+              'No notifications yet 😭🎻',
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                color: theme.colorScheme.onSurface,
+                fontFamily: 'InstrumentSansPricing',
+                fontWeight: FontWeight.w700,
+                fontSize: 24,
+                height: 30 / 24,
+                letterSpacing: -0.24,
+              ),
+            ),
+            const SizedBox(height: 9),
+            const Text(
+              'Order and delivery updates\nwill appear here.',
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                inherit: false,
+                color: Color(0xFFBCBCC5),
+                fontSize: 16.5,
+                height: 23 / 16.5,
+                letterSpacing: -0.15,
+              ),
+            ),
+          ],
+        ),
+      ),
     );
   }
 }
