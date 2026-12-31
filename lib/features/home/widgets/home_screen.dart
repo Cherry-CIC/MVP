@@ -4,6 +4,8 @@ import 'package:flutter/material.dart';
 import 'package:cherry_mvp/core/config/feature_flags.dart';
 import 'package:cherry_mvp/core/models/category.dart';
 import 'package:cherry_mvp/features/categories/category_view_model.dart';
+import 'package:cherry_mvp/features/categories/category_picker.dart';
+import 'package:cherry_mvp/features/categories/listing_choice.dart';
 import 'package:cherry_mvp/features/home/home_viewmodel.dart';
 import 'package:cherry_mvp/features/home/widgets/dashboard.dart';
 import 'package:cherry_mvp/features/home/widgets/discover_button.dart';
@@ -102,7 +104,29 @@ class HomeScreenState extends State<HomeScreen> {
                             16,
                             showCategoryPills ? 8 : 6,
                           ),
-                          child: const Search(showAsBar: true),
+                          child: !FeatureFlags.listingCategories
+                              ? const Search(showAsBar: true)
+                              : Row(
+                                  children: [
+                                    const Expanded(child: Search(showAsBar: true)),
+                                    IconButton(
+                                      tooltip: 'Browse categories',
+                                      style: IconButton.styleFrom(
+                                        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                                        minimumSize: const Size(48, 38),
+                                        padding: const EdgeInsets.symmetric(vertical: 7),
+                                      ),
+                                      icon: const Icon(Icons.grid_view_outlined),
+                                      onPressed: () async {
+                                        final start = selectedCategory == null ? null : ListingChoice(selectedCategory);
+                                        final choice = await pickCategory(context, selling: false, start: start);
+                                        if (context.mounted && choice != null) {
+                                          await openSearch(context, choice: choice);
+                                        }
+                                      },
+                                    ),
+                                  ],
+                                ),
                         ),
                         if (showCategoryPills)
                           _HomeCategoryBar(
@@ -152,14 +176,15 @@ class _HomeCategoryBar extends StatelessWidget {
             isSelected: selectedCategory == null,
             onTap: () => onSelected(null),
           ),
-          for (final category in categories) ...[
-            const SizedBox(width: 8),
-            _CategoryPill(
-              label: category.name,
-              isSelected: selectedCategory?.id == category.id,
-              onTap: () => onSelected(category),
-            ),
-          ],
+          for (final category in categories)
+            if (!FeatureFlags.listingCategories || department(category.name) != 'electronics') ...[
+              const SizedBox(width: 8),
+              _CategoryPill(
+                label: FeatureFlags.listingCategories ? categoryLabel(department(category.name)) : category.name,
+                isSelected: selectedCategory?.id == category.id,
+                onTap: () => onSelected(category),
+              ),
+            ],
         ],
       ),
     );

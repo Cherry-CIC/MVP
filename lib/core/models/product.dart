@@ -27,6 +27,8 @@ class Product {
   @JsonKey(name: 'postageSize')
   final String postageSizeId;
   final String? categoryId;
+  @JsonKey(includeIfNull: false)
+  final String? subcategoryId;
   final String? charityId;
   final String? createdAt;
   final String? updatedAt;
@@ -50,6 +52,7 @@ class Product {
     required this.size,
     required this.postageSizeId,
     this.categoryId,
+    this.subcategoryId,
     this.charityId,
     this.createdAt,
     this.updatedAt,

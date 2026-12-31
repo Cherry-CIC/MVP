@@ -1,5 +1,7 @@
 import 'dart:async';
 
+import 'package:cherry_mvp/core/config/feature_flags.dart';
+import 'package:cherry_mvp/core/models/category.dart';
 import 'package:cherry_mvp/core/models/product.dart';
 import 'package:cherry_mvp/core/utils/result.dart';
 import 'package:cherry_mvp/features/donation/widgets/donation_form_field.dart';
@@ -91,6 +93,42 @@ Future<void> _save(WidgetTester tester) async {
 
 void main() {
   group('EditListingPage', () {
+    for (final book in [false, true]) {
+      testWidgets('editing only a title preserves the original listing (book = $book)', (tester) async {
+        final category = Category(
+          id: 'category',
+          name: book ? 'Books' : 'Women',
+          imageUrl: '',
+          createdAt: DateTime(2025),
+          updatedAt: DateTime(2025),
+        );
+        final original = Product.fromJson({
+          ..._product().toJson(),
+          'category': category.toJson(),
+          'size': book ? 'One Size' : 'Small',
+          if (book) ...{
+            'subcategoryId': 'fiction/fantasy',
+            'description': 'Light wear\n\nItem details\nAuthor or contributor: A Writer\nFormat: Paperback',
+          },
+        });
+        final repo = _EditRepository(product: original);
+        await _open(tester, repo);
+        expect(
+          _fieldText(tester, 'Description'),
+          book && FeatureFlags.listingCategories ? 'Light wear' : original.description,
+        );
+        if (book && FeatureFlags.listingCategories) {
+          expect(find.text('A Writer'), findsOneWidget);
+          expect(find.text('One Size'), findsNothing);
+        }
+        await tester.enterText(_field('Title'), 'Changed title');
+        await _save(tester);
+        expect(repo.savedDrafts.single.changedFields(original, original.productImages), {'name': 'Changed title'});
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull);
+      });
+    }
+
     testWidgets('shows loading, then prefills server details and disables an unchanged save', (tester) async {
       final response = Completer<Result<Product>>();
       final repository = _EditRepository()..loadResponse = response.future;

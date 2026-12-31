@@ -1,3 +1,8 @@
+import 'package:cherry_mvp/features/categories/listing_choice.dart';
+import 'package:cherry_mvp/features/categories/category_picker.dart';
+import 'package:cherry_mvp/features/categories/item_details.dart';
+import 'package:cherry_mvp/features/categories/item_fields.dart';
+import 'package:cherry_mvp/features/products/edit_listing/edit_listing_draft.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:fluttertoast/fluttertoast.dart';
@@ -26,6 +31,9 @@ class DonationForm extends StatefulWidget {
   final VoidCallback? onClearImages;
   final ValueChanged<bool>? onSubmittingChanged;
   final Charity? initialCharity;
+  final Widget? photos;
+  final bool useCatalogue;
+  final ListingChoice? initialItem;
 
   const DonationForm({
     super.key,
@@ -33,6 +41,9 @@ class DonationForm extends StatefulWidget {
     this.onClearImages,
     this.onSubmittingChanged,
     this.initialCharity,
+    this.photos,
+    this.useCatalogue = FeatureFlags.listingCategories,
+    this.initialItem,
   });
 
   @override
@@ -40,6 +51,33 @@ class DonationForm extends StatefulWidget {
 }
 
 class DonationFormState extends State<DonationForm> {
+  ItemDetails? _item;
+
+  void _choose(ListingChoice choice) {
+    final previous = _item;
+    if (!choice.approved) return;
+    if (previous?.choice.path == choice.path &&
+        previous?.choice.parent.id == choice.parent.id &&
+        previous?.choice.maternity == choice.maternity) {
+      return;
+    }
+    selectedCategory = choice.breadcrumb;
+    selectedCategoryId = choice.parent.id;
+    _item = previous?.reclassify(choice) ?? ItemDetails(choice);
+    _applyItem();
+  }
+
+  void _applyItem() {
+    selectedQuality = _item!.quality;
+    selectedSize = _item!.wireSize;
+  }
+
+  @override
+  void didUpdateWidget(DonationForm oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.selectedImages != widget.selectedImages) _item?.evidence = false;
+  }
+
   final _formKey = GlobalKey<FormState>();
 
   final TextEditingController _titleController = TextEditingController();
@@ -64,6 +102,7 @@ class DonationFormState extends State<DonationForm> {
   @override
   void initState() {
     super.initState();
+    if (widget.useCatalogue && widget.initialItem != null) _choose(widget.initialItem!);
     final initial = widget.initialCharity;
     if (initial != null &&
         initial.id.trim().isNotEmpty &&
@@ -114,7 +153,9 @@ class DonationFormState extends State<DonationForm> {
     }
     return DonationRequest(
       name: _titleController.text,
-      description: _descriptionController.text,
+      description: _item?.description(_descriptionController.text) ?? _descriptionController.text,
+      subcategoryId: _item?.choice.path,
+      categoryConfirmation: _item?.choice.confirmation,
       categoryId: selectedCategoryId,
       charityId: selectedCharity?.id ?? '',
       quality: selectedQuality,
@@ -132,6 +173,7 @@ class DonationFormState extends State<DonationForm> {
     _addToCollectionController.clear();
     _priceController.clear();
     setState(() {
+      _item = null;
       selectedCategory = '';
       selectedCategoryId = '';
       selectedCondition = '';
@@ -159,11 +201,44 @@ class DonationFormState extends State<DonationForm> {
   Widget build(BuildContext context) {
     return Consumer<DonationViewModel>(
       builder: (context, donationViewModel, child) {
+        final categoryField = _SelectionField(
+          label: 'Category',
+          value: _item?.choice.breadcrumb,
+          onTap: () async {
+            if (_isSubmitting) return;
+            final result = await pickCategory(context, selling: true);
+            if (mounted && result != null) setState(() => _choose(result));
+          },
+        );
+        if (widget.useCatalogue && _item == null) {
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 24, 16, 8),
+                child: Text('What would you like to give?', style: Theme.of(context).textTheme.headlineSmall),
+              ),
+              const Padding(
+                padding: EdgeInsets.fromLTRB(16, 0, 16, 20),
+                child: Text(
+                  'Choose a category to see which photos and details buyers need. For several items, choose Bundles in their category.',
+                ),
+              ),
+              categoryField,
+            ],
+          );
+        }
         return Form(
           key: _formKey,
           child: Column(
             children: [
+              if (widget.useCatalogue) categoryField,
+              if (_item case final item?) ...[
+                Padding(padding: const EdgeInsets.all(16), child: Text(item.photoHint)),
+                ?widget.photos,
+              ],
               DonationFormField(
+                validator: _item == null ? null : EditListingDraft.validateTitle,
                 controller: _titleController,
                 hintText: titleHintText,
                 title: AppStrings.titleText,
@@ -171,30 +246,33 @@ class DonationFormState extends State<DonationForm> {
               ),
               DonationFormField(
                 controller: _descriptionController,
-                hintText: descriptionHintText,
+                onChanged: _item == null ? null : (_) => setState(() {}),
+                validator: _item == null ? null : EditListingDraft.validateDescription,
+                hintText: _item == null ? descriptionHintText : 'Describe any faults, alterations or wear.',
                 title: AppStrings.descriptionText,
                 hintIcon: Icons.add_circle_outline,
                 minLines: 2,
               ),
 
-              Consumer<CategoryViewModel>(
-                builder: (context, categoryViewModel, child) {
-                  return _SelectionField(
-                    label: categoryHintText,
-                    value: selectedCategory.isNotEmpty ? selectedCategory : null,
-                    onTap: () async {
-                      final Category? result = await donationViewModel.navigateToCategoryPage(selectedCategoryId);
+              if (!widget.useCatalogue)
+                Consumer<CategoryViewModel>(
+                  builder: (context, categoryViewModel, child) {
+                    return _SelectionField(
+                      label: categoryHintText,
+                      value: selectedCategory.isNotEmpty ? selectedCategory : null,
+                      onTap: () async {
+                        final Category? result = await donationViewModel.navigateToCategoryPage(selectedCategoryId);
 
-                      if (result != null) {
-                        setState(() {
-                          selectedCategory = result.name;
-                          selectedCategoryId = result.id;
-                        });
-                      }
-                    },
-                  );
-                },
-              ),
+                        if (result != null) {
+                          setState(() {
+                            selectedCategory = result.name;
+                            selectedCategoryId = result.id;
+                          });
+                        }
+                      },
+                    );
+                  },
+                ),
 
               Consumer<CharityViewModel>(
                 builder: (context, charityViewModel, child) {
@@ -252,20 +330,29 @@ class DonationFormState extends State<DonationForm> {
                   onTapUpOutside: (_) => FocusManager.instance.primaryFocus?.unfocus(),
                 ),
               ),
-              DonationDropdownField(
-                formFieldsHintText: qualityHintText,
-                dropdownList: qualityDropdownList,
-                onChanged: (val) => setState(() => selectedQuality = val!),
-                selectedValue: selectedQuality.isNotEmpty ? selectedQuality : null,
-              ),
+              if (_item case final item?)
+                ItemFields(
+                  key: ObjectKey(item),
+                  item: item,
+                  photos: widget.selectedImages?.length ?? 0,
+                  notes: () => _descriptionController.text,
+                  onChanged: () => setState(_applyItem),
+                )
+              else ...[
+                DonationDropdownField(
+                  formFieldsHintText: qualityHintText,
+                  dropdownList: qualityDropdownList,
+                  onChanged: (val) => setState(() => selectedQuality = val!),
+                  selectedValue: selectedQuality.isNotEmpty ? selectedQuality : null,
+                ),
 
-              DonationDropdownField(
-                formFieldsHintText: sizeHintText,
-                dropdownList: sizeDropdownList,
-                onChanged: (val) => setState(() => selectedSize = val!),
-                selectedValue: selectedSize.isNotEmpty ? selectedSize : null,
-              ),
-
+                DonationDropdownField(
+                  formFieldsHintText: sizeHintText,
+                  dropdownList: sizeDropdownList,
+                  onChanged: (val) => setState(() => selectedSize = val!),
+                  selectedValue: selectedSize.isNotEmpty ? selectedSize : null,
+                ),
+              ],
               _SelectionField(
                 label: postageSizeHintText,
                 value: selectedPostageSize?.size.label,
@@ -275,10 +362,32 @@ class DonationFormState extends State<DonationForm> {
                   );
 
                   if (result != null) {
-                    setState(() => selectedPostageSize = result);
+                    if (mounted) {
+                      setState(() {
+                        if (selectedPostageSize?.id != result.id) _item?.parcelFits = false;
+                        selectedPostageSize = result;
+                      });
+                    }
                   }
                 },
               ),
+              if (_item?.choice.bundle == true && selectedPostageSize != null)
+                FormField<bool>(
+                  key: ValueKey((_item, selectedPostageSize!.id)),
+                  validator: (_) => _item!.parcelFits ? null : 'Check that everything fits in one parcel.',
+                  builder: (state) => CheckboxListTile(
+                    value: _item!.parcelFits,
+                    title: const Text('The whole bundle fits the selected parcel size and weight.'),
+                    subtitle: state.hasError
+                        ? Text(state.errorText!, style: TextStyle(color: Theme.of(context).colorScheme.error))
+                        : null,
+                    onChanged: (v) {
+                      _item!.parcelFits = v ?? false;
+                      state.didChange(v);
+                      state.validate();
+                    },
+                  ),
+                ),
               if (!_hideUnimplementedFeatures) ...[
                 DonationFormField(
                   controller: _addToCollectionController,

@@ -1,3 +1,4 @@
+import 'package:cherry_mvp/features/categories/listing_choice.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:cherry_mvp/features/products/widgets/product_quality_label.dart';
@@ -37,6 +38,8 @@ class ProductInformation extends StatelessWidget {
         spacing: 8,
         children: [
           Text(product.name, style: detailStyle.copyWith(fontSize: 20)),
+          if (FeatureFlags.listingCategories && product.isTextiles)
+            const Text('For sewing, crafts or upcycling. This item may no longer be suitable to wear.'),
           Wrap(
             spacing: 24,
             runSpacing: 12,
@@ -95,10 +98,12 @@ class ProductInformation extends StatelessWidget {
                   ],
                 ),
               ),
-              Text(
-                product.size,
-                style: detailStyle.copyWith(color: colours.onSurfaceVariant),
-              ),
+              if (product.isBundle) Text('Bundle', style: detailStyle),
+              if (product.displaySize.isNotEmpty)
+                Text(
+                  product.displaySize,
+                  style: detailStyle.copyWith(color: colours.onSurfaceVariant),
+                ),
               ProductQualityLabel(product.quality, style: detailStyle),
               if (FeatureFlags.showProductBadge) Icon(Icons.workspace_premium, color: colours.onSurfaceVariant),
             ],

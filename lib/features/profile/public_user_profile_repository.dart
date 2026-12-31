@@ -261,6 +261,7 @@ class PublicUserProfileRepository implements IPublicUserProfileRepository {
       size: size,
       postageSizeId: postageSizeId,
       categoryId: _identifier(value['categoryId'] ?? value['category_id']),
+      subcategoryId: value['subcategoryId'] is String ? value['subcategoryId'] as String : null,
       charityId: _identifier(value['charityId'] ?? value['charity_id']),
       createdAt: _text(value['createdAt']),
       updatedAt: _text(value['updatedAt']),

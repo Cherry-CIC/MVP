@@ -1,5 +1,11 @@
 import 'dart:async';
 
+import 'package:cherry_mvp/features/categories/catalogue_filter.dart';
+import 'package:cherry_mvp/features/categories/category_picker.dart';
+import 'package:cherry_mvp/features/categories/filter_page.dart';
+import 'package:cherry_mvp/features/categories/list_in_category.dart';
+import 'package:cherry_mvp/features/categories/listing_choice.dart';
+
 import 'package:cherry_mvp/core/config/config.dart';
 import 'package:cherry_mvp/core/models/category.dart';
 import 'package:cherry_mvp/core/models/product.dart';
@@ -23,14 +29,20 @@ const String searchHint = 'Find something special...';
 ///
 /// With [initialCategory], search opens already scoped to that category and
 /// leaves the keyboard closed so the results are visible straight away.
-Future<void> openSearch(BuildContext context, {Category? initialCategory}) async {
+Future<void> openSearch(BuildContext context, {Category? initialCategory, ListingChoice? choice}) async {
   final model = context.read<HomeViewModel>();
   model.loadRecentSearches();
-  if (initialCategory != null) {
-    unawaited(model.selectSearchCategory(initialCategory));
+  if (choice != null) {
+    unawaited(model.selectChoice(choice));
+  } else if (initialCategory != null) {
+    unawaited(
+      FeatureFlags.listingCategories
+          ? model.selectChoice(ListingChoice(initialCategory))
+          : model.selectSearchCategory(initialCategory),
+    );
   }
   await Navigator.of(context).push<void>(
-    MaterialPageRoute(builder: (_) => SearchPage(autofocus: initialCategory == null)),
+    MaterialPageRoute(builder: (_) => SearchPage(autofocus: initialCategory == null && choice == null)),
   );
   model.clearSearch();
 }
@@ -195,13 +207,52 @@ class _SearchPageState extends State<SearchPage> {
                 ],
               ),
             ),
+            if (FeatureFlags.listingCategories)
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 12),
+                child: Wrap(
+                  spacing: 8,
+                  children: [
+                    ActionChip(
+                      avatar: const Icon(Icons.grid_view_outlined, size: 18),
+                      label: const Text('Categories'),
+                      onPressed: () async {
+                        _focusNode.unfocus();
+                        final choice = await pickCategory(context, selling: false);
+                        if (mounted && choice != null) await model.selectChoice(choice);
+                      },
+                    ),
+                    FilterChip(
+                      label: const Text('Filters'),
+                      avatar: const Icon(Icons.tune, size: 18),
+                      selected: model.filters.active,
+                      onSelected: (_) async {
+                        _focusNode.unfocus();
+                        final charities = context.read<CharityViewModel?>()?.charities ?? const <Charity>[];
+                        final filters = await Navigator.push<CatalogueFilter>(
+                          context,
+                          MaterialPageRoute(
+                            builder: (_) =>
+                                FilterPage(choice: model.choice, initial: model.filters, charities: charities),
+                          ),
+                        );
+                        if (mounted && filters != null) await model.selectChoice(model.choice, filters: filters);
+                      },
+                    ),
+                  ],
+                ),
+              ),
             if (model.searchCategory != null)
               Align(
                 alignment: Alignment.centerLeft,
                 child: Padding(
                   padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
                   child: InputChip(
-                    label: Text(model.searchCategory!.name),
+                    label: Text(
+                      model.choice?.breadcrumb ?? model.searchCategory!.name,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                    ),
                     deleteButtonTooltipMessage: 'Clear category',
                     onDeleted: () => model.selectSearchCategory(null),
                   ),
@@ -262,7 +313,7 @@ class _SearchBody extends StatelessWidget {
           discoverRepository: context.read<DiscoverRepository?>() ?? DiscoverRepository(),
         );
     final apiCharities = context.watch<CharityViewModel?>()?.charities ?? const <Charity>[];
-    final charities = (!browsing && model.searchCategory == null)
+    final charities = (!browsing && model.searchCategory == null && !model.filters.active)
         ? charitySearch.search(model.searchText, apiCharities: apiCharities)
         : const <CharitySearchResult>[];
 
@@ -310,6 +361,22 @@ class _SearchBody extends StatelessWidget {
           title: 'Search failed',
           message: 'Please try again.',
           action: TextButton(onPressed: model.retrySearch, child: const Text('Retry search')),
+        ),
+      );
+    } else if (model.isSearchEmpty && model.filters.active) {
+      content = SliverToBoxAdapter(
+        child: _SearchMessage(
+          title: 'No matches with these filters',
+          action: TextButton(onPressed: () => model.selectChoice(model.choice), child: const Text('Clear filters')),
+        ),
+      );
+    } else if (model.isSearchEmpty && model.choice != null && model.searchText.isEmpty) {
+      final choice = model.choice!;
+      content = SliverToBoxAdapter(
+        child: _SearchMessage(
+          title: 'Nothing available here at the moment.',
+          message: 'Perhaps you have something you could list? 🥺',
+          action: ListInCategory(choice: choice),
         ),
       );
     } else if (model.isSearchEmpty) {
@@ -405,10 +472,16 @@ class _SearchBody extends StatelessWidget {
             return false;
           },
           child: CustomScrollView(
-            key: ValueKey('${model.searchCategory?.id}/${model.searchText}'),
+            key: ValueKey((model.searchCategory?.id, model.choice?.path, model.searchText, model.filters)),
             keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
             physics: const AlwaysScrollableScrollPhysics(),
-            slivers: [SliverPadding(padding: const EdgeInsets.fromLTRB(12, 4, 12, 24), sliver: content)],
+            slivers: [
+              if (model.filters.quality == 'TEXTILES' || model.choice?.path == 'bundles/textiles')
+                const SliverToBoxAdapter(
+                  child: Padding(padding: EdgeInsets.all(16), child: Text('Give fabric a second life\n$reuseMessage')),
+                ),
+              SliverPadding(padding: const EdgeInsets.fromLTRB(12, 4, 12, 24), sliver: content),
+            ],
           ),
         ),
       ],

@@ -10,6 +10,7 @@ bool sameListingDetails(Product a, Product b) =>
     a.description == b.description &&
     listEquals(a.productImages, b.productImages) &&
     a.categoryId == b.categoryId &&
+    a.subcategoryId == b.subcategoryId &&
     a.charityId == b.charityId &&
     a.quality == b.quality &&
     a.size == b.size &&

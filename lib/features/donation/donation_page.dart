@@ -1,3 +1,5 @@
+import 'package:cherry_mvp/features/categories/listing_choice.dart';
+import 'package:cherry_mvp/core/config/feature_flags.dart';
 import 'package:cherry_mvp/features/donation/widgets/photo_upload.dart';
 import 'package:flutter/material.dart';
 import 'package:cherry_mvp/core/config/app_strings.dart';
@@ -10,7 +12,16 @@ import '../charity_page/charity_model.dart';
 import '../charity_page/charity_viewmodel.dart';
 
 class DonationPage extends StatefulWidget {
-  const DonationPage({super.key, this.initialCharity});
+  const DonationPage({
+    super.key,
+    this.initialCharity,
+    this.initialItem,
+    this.useCatalogue = FeatureFlags.listingCategories,
+  });
+
+  final bool useCatalogue;
+
+  final ListingChoice? initialItem;
 
   final Charity? initialCharity;
 
@@ -35,7 +46,7 @@ class _DonationPageState extends State<DonationPage> {
 
   void _handleImagesChanged(List<XFile> images) {
     setState(() {
-      selectedImages = images;
+      selectedImages = List.of(images);
     });
   }
 
@@ -73,6 +84,18 @@ class _DonationPageState extends State<DonationPage> {
 
   @override
   Widget build(BuildContext context) {
+    final photos = Column(
+      children: [
+        PhotoUpload(
+          onImagesChanged: _handleImagesChanged,
+          initialImages: selectedImages,
+          enableReordering: true,
+          enabled: !_isSubmitting,
+        ),
+        const PhotoTipsBar(),
+        const SizedBox(height: 16),
+      ],
+    );
     return Scaffold(
       appBar: AppBar(
         centerTitle: true,
@@ -85,20 +108,19 @@ class _DonationPageState extends State<DonationPage> {
       body: SingleChildScrollView(
         child: Column(
           children: [
-            PhotoUpload(
-              onImagesChanged: _handleImagesChanged,
-              initialImages: selectedImages,
-              enableReordering: true,
-              enabled: !_isSubmitting,
-            ),
-            const PhotoTipsBar(),
-            const SizedBox(height: 16),
-            DonationForm(
-              key: _formKey,
-              selectedImages: selectedImages,
-              onClearImages: _clearImages,
-              onSubmittingChanged: (value) => setState(() => _isSubmitting = value),
-              initialCharity: widget.initialCharity,
+            if (!widget.useCatalogue) photos,
+            AbsorbPointer(
+              absorbing: _isSubmitting,
+              child: DonationForm(
+                key: _formKey,
+                useCatalogue: widget.useCatalogue,
+                photos: widget.useCatalogue ? photos : null,
+                initialItem: widget.initialItem,
+                selectedImages: selectedImages,
+                onClearImages: _clearImages,
+                onSubmittingChanged: (value) => setState(() => _isSubmitting = value),
+                initialCharity: widget.initialCharity,
+              ),
             ),
           ],
         ),

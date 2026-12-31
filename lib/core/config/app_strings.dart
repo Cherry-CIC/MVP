@@ -577,6 +577,21 @@ class AppStrings {
   static const offerDeclinedAnswer =
       'If the seller says no, you can feel free to make another offer or find another item. If the offer doesn\'t meet the seller\'s expectations, they may send a counteroffer.';
   static const selling = 'Selling';
+  static const prohibitedQuestion = 'What items can’t I sell?';
+  static const prohibitedAnswer =
+      'Please don’t list any of these items on cherry, even under bric-a-brac.\n\n'
+      '• Electronics, batteries, electrical or remote-controlled toys\n'
+      '• Dummies, feeding equipment, car seats, cot mattresses and safety equipment\n'
+      '• Food, medicines, cosmetics or toiletries\n'
+      '• Earrings, watches, sunglasses or prescription eyewear\n'
+      '• Alcohol, tobacco, vapes and other age-restricted goods or media\n'
+      '• Weapons, knives, hazardous, recalled, unsafe, stolen or counterfeit goods\n'
+      '• Digital downloads, activation codes, accounts or gift cards\n'
+      '• Incomplete board games or puzzles, or media that doesn’t work fully\n\n'
+      'Underwear, socks, hosiery, bras, shapewear, thermals worn as underwear, fashion bodysuits and swimwear '
+      'must be brand new, unworn and unwashed. Show the original tags or sealed packaging in a photo.\n\n'
+      'For more details, go to Settings > Legal information > Community Rules.';
+
   static const listItemQuestion = 'How do I list an item?';
   static const listItemAnswer =
       'First, download the free Cherry app. Once you have the app, take clear photos and fill in the details. Essential details that cannot be skipped include Photos (at least 1), Title, Category, Price, and Quality Rating. The app will guide you by showing similar listings to help you decide on the price.';

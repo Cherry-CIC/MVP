@@ -1,5 +1,11 @@
 import 'dart:io';
 
+import 'package:cherry_mvp/core/config/feature_flags.dart';
+import 'package:cherry_mvp/features/categories/listing_choice.dart';
+import 'package:cherry_mvp/features/categories/category_picker.dart';
+import 'package:cherry_mvp/features/categories/item_details.dart';
+import 'package:cherry_mvp/features/categories/item_fields.dart';
+
 import 'package:cherry_mvp/core/models/category.dart';
 import 'package:cherry_mvp/core/models/product.dart';
 import 'package:cherry_mvp/core/router/router.dart';
@@ -134,16 +140,42 @@ class _EditListingFormState extends State<_EditListingForm> {
   late final TextEditingController _title;
   late final TextEditingController _description;
   String? _categoryName;
+  ItemDetails? _item;
+
+  void _updateDetails() {
+    final vm = context.read<EditListingViewModel>();
+    final item = _item;
+    vm.update(
+      vm.draft!.copyWith(
+        choice: item?.choice,
+        size: item?.wireSize,
+        quality: item?.quality,
+        description: item?.description(_description.text) ?? _description.text,
+      ),
+    );
+  }
 
   @override
   void initState() {
     super.initState();
     final vm = context.read<EditListingViewModel>();
     _title = TextEditingController(text: vm.draft!.name);
-    _description = TextEditingController(text: vm.draft!.description);
-    _categoryName = vm.original!.category?.name;
+    final original = vm.original!;
+    final category = original.category;
+    _categoryName = category?.name;
+    if (FeatureFlags.listingCategories && category != null && category.id == original.categoryId) {
+      final choice = ListingChoice(category, original.subcategoryId ?? '');
+      if (choice.approved) {
+        _item = ItemDetails(choice, condition: original.quality, label: original.size)
+          ..evidence = true
+          ..parcelFits = true
+          ..nonFragile = true;
+        _categoryName = choice.breadcrumb;
+      }
+    }
+    _description = TextEditingController(text: _item?.restore(original.description) ?? original.description);
     _title.addListener(() => vm.update(vm.draft!.copyWith(name: _title.text)));
-    _description.addListener(() => vm.update(vm.draft!.copyWith(description: _description.text)));
+    _description.addListener(_updateDetails);
   }
 
   @override
@@ -162,6 +194,28 @@ class _EditListingFormState extends State<_EditListingForm> {
 
   Future<void> _selectCategory() async {
     final vm = context.read<EditListingViewModel>();
+    if (FeatureFlags.listingCategories) {
+      final choice = await pickCategory(context, selling: true);
+      if (!mounted || choice == null || vm.isSaving || vm.requiresReload) return;
+      final draft = vm.draft!;
+      if (choice.bundle && vm.original!.number != 1) {
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(const SnackBar(content: Text('Only a single listing can become a bundle.')));
+        return;
+      }
+      if (choice.parent.id == draft.categoryId && choice.path == draft.subcategoryId && !choice.maternity) return;
+      final keepSize =
+          draft.categoryId == choice.parent.id &&
+          choice.fitted &&
+          (_item?.choice.branch == choice.branch ||
+              (draft.subcategoryId == null && choice.clothing && !choice.newOnly));
+      _categoryName = choice.breadcrumb;
+      _item =
+          _item?.reclassify(choice) ?? ItemDetails(choice, condition: draft.quality, label: keepSize ? draft.size : '');
+      _updateDetails();
+      return;
+    }
     final selected = await context.read<NavigationProvider>().navigateTo(
       AppRoutes.category,
       arguments: {'selectionMode': true, 'initialCategoryId': vm.draft!.categoryId},
@@ -196,7 +250,10 @@ class _EditListingFormState extends State<_EditListingForm> {
                   children: [
                     _ListingPhotos(
                       photos: draft.photos,
-                      onChanged: (photos) => vm.update(draft.copyWith(photos: photos)),
+                      onChanged: (photos) {
+                        _item?.evidence = false;
+                        vm.update(vm.draft!.copyWith(photos: photos));
+                      },
                     ),
                     DonationFormField(
                       controller: _title,
@@ -223,22 +280,34 @@ class _EditListingFormState extends State<_EditListingForm> {
                         ),
                       ),
                     ),
-                    DonationDropdownField(
-                      formFieldsHintText: 'Condition',
-                      dropdownList: {...qualityDropdownList, draft.quality}.toList(),
-                      selectedValue: draft.quality,
-                      onChanged: (value) {
-                        if (value != null) vm.update(draft.copyWith(quality: value));
-                      },
-                    ),
-                    DonationDropdownField(
-                      formFieldsHintText: 'Size',
-                      dropdownList: {...sizeDropdownList, draft.size}.toList(),
-                      selectedValue: draft.size,
-                      onChanged: (value) {
-                        if (value != null) vm.update(draft.copyWith(size: value));
-                      },
-                    ),
+                    if (_item case final item?) ...[
+                      Padding(padding: const EdgeInsets.all(16), child: Text(item.photoHint)),
+                      ItemFields(
+                        key: ObjectKey(item),
+                        item: item,
+                        onChanged: _updateDetails,
+                        photos: draft.photos.length,
+                        notes: () => _description.text,
+                        editing: true,
+                      ),
+                    ] else ...[
+                      DonationDropdownField(
+                        formFieldsHintText: 'Condition',
+                        dropdownList: {...qualityDropdownList, draft.quality}.toList(),
+                        selectedValue: draft.quality,
+                        onChanged: (value) {
+                          if (value != null) vm.update(draft.copyWith(quality: value));
+                        },
+                      ),
+                      DonationDropdownField(
+                        formFieldsHintText: 'Size',
+                        dropdownList: {...sizeDropdownList, draft.size}.toList(),
+                        selectedValue: draft.size,
+                        onChanged: (value) {
+                          if (value != null) vm.update(draft.copyWith(size: value));
+                        },
+                      ),
+                    ],
                   ],
                 ),
               ),
@@ -272,7 +341,7 @@ class _EditListingFormState extends State<_EditListingForm> {
                           children: [
                             SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2)),
                             SizedBox(width: 12),
-                          Flexible(child: Text('Saving changes…')),
+                            Flexible(child: Text('Saving changes…')),
                           ],
                         )
                       : const Text('Save changes'),

@@ -1,3 +1,4 @@
+import 'package:cherry_mvp/features/categories/listing_choice.dart';
 import 'package:cherry_mvp/core/config/app_strings.dart';
 import 'package:cherry_mvp/core/models/product.dart';
 import 'package:cherry_mvp/core/router/nav_provider.dart';
@@ -54,12 +55,14 @@ class BasketListItem extends StatelessWidget {
                   ).textTheme.bodySmall?.copyWith(fontSize: 16),
                 ),
                 SizedBox(height: 4),
-                Text(
-                  product.size,
-                  style: Theme.of(
-                    context,
-                  ).textTheme.bodySmall?.copyWith(fontSize: 16),
-                ),
+                if (product.isBundle) const Text('Bundle'),
+                if (product.displaySize.isNotEmpty)
+                  Text(
+                    product.displaySize,
+                    style: Theme.of(
+                      context,
+                    ).textTheme.bodySmall?.copyWith(fontSize: 16),
+                  ),
                 const SizedBox(height: 14.5),
                 Row(
                   children: [

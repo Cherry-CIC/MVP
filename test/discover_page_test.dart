@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:cherry_mvp/core/config/app_theme.dart';
+import 'package:cherry_mvp/core/config/feature_flags.dart';
 import 'package:cherry_mvp/core/models/model.dart';
 import 'package:cherry_mvp/core/router/router.dart';
 import 'package:cherry_mvp/core/utils/utils.dart';
@@ -254,10 +255,14 @@ void main() {
     expect(categories.requests, 1);
     expect(find.text('Charities'), findsNothing);
     expect(find.text('Women'), findsOneWidget);
-    expect(find.text('Vinyl & Disk'), findsOneWidget);
+    expect(find.text(FeatureFlags.listingCategories ? 'Music' : 'Vinyl & Disk'), findsOneWidget);
 
     await tester.tap(find.text('Women'));
     await tester.pumpAndSettle();
+    if (FeatureFlags.listingCategories) {
+      await tester.tap(find.text('View all Women'));
+      await tester.pumpAndSettle();
+    }
 
     expect(find.byType(SearchPage), findsOneWidget);
     expect(items.requests.last.categoryId, 'women');
@@ -272,6 +277,10 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Men'));
     await tester.pumpAndSettle();
+    if (FeatureFlags.listingCategories) {
+      await tester.tap(find.text('View all Men'));
+      await tester.pumpAndSettle();
+    }
 
     await tester.tap(find.byType(BackButton));
     await tester.pumpAndSettle();
@@ -346,7 +355,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(tester.takeException(), isNull);
-    expect(find.text('Vinyl & Disk'), findsOneWidget);
+    expect(find.text(FeatureFlags.listingCategories ? 'Music' : 'Vinyl & Disk'), findsOneWidget);
   });
 
   testWidgets('liking and unliking a charity on Discover updates the heart, count, and liked charities list', (

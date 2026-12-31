@@ -1,4 +1,5 @@
 import 'package:cherry_mvp/core/config/app_images.dart';
+import 'package:cherry_mvp/core/config/feature_flags.dart';
 import 'package:cherry_mvp/core/config/app_strings.dart';
 import 'package:cherry_mvp/core/models/category.dart';
 import 'package:cherry_mvp/core/models/product.dart';
@@ -211,7 +212,12 @@ void main() {
     await tester.tap(find.text('Men'));
     await tester.pumpAndSettle();
 
-    expect(find.text('No items in Men yet'), findsOneWidget);
+    if (FeatureFlags.listingCategories) {
+      expect(find.textContaining('Nothing available here at the moment.'), findsOneWidget);
+      expect(find.text('List an item'), findsOneWidget);
+    } else {
+      expect(find.text('No items in Men yet'), findsOneWidget);
+    }
     await tester.tap(find.text('Show all items'));
     await tester.pumpAndSettle();
 

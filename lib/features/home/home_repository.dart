@@ -1,3 +1,5 @@
+import 'package:cherry_mvp/features/categories/catalogue_filter.dart';
+import 'package:cherry_mvp/features/categories/listing_choice.dart';
 import 'package:cherry_mvp/core/models/model.dart';
 import 'package:cherry_mvp/core/services/network/api_endpoints.dart';
 import 'package:cherry_mvp/core/services/network/api_service.dart';
@@ -28,7 +30,16 @@ final class ProductPage {
   });
 }
 
-final class HomeRepository implements IHomeRepository {
+abstract interface class CatalogueSearch {
+  Future<Result<ProductPage>> searchCatalogue({
+    required ListingChoice? choice,
+    required CatalogueFilter filters,
+    required String query,
+    String? cursor,
+  });
+}
+
+final class HomeRepository implements IHomeRepository, CatalogueSearch {
   /// Error code for a recommended feed bookmark that the server no longer accepts
   /// (expired after about an hour, invalid, or the feed is gone). Home restarts from page one.
   static const String recommendedFeedExpiredCode = 'recommended_feed_expired';
@@ -134,6 +145,57 @@ final class HomeRepository implements IHomeRepository {
     }
   }
 
+  @override
+  Future<Result<ProductPage>> searchCatalogue({
+    required ListingChoice? choice,
+    required CatalogueFilter filters,
+    required String query,
+    String? cursor,
+  }) async {
+    final signedIn = _currentUserIdProvider()?.trim().isNotEmpty ?? false;
+    final sciFi =
+        RegExp(r'^(sci[- ]?fi|science fiction)$', caseSensitive: false).hasMatch(query) &&
+        (choice == null || choice.root == 'books');
+    final path = choice?.path;
+    final response = await _loadPage(
+      !signedIn && _guestBrowsingEnabled ? ApiEndpoints.publicProductsWithDetails : ApiEndpoints.productsWithDetails,
+      limit: 20,
+      cursor: cursor,
+      search: sciFi ? '' : query,
+      categoryId: filters.includeUnisex ? '' : choice?.parent.id ?? '',
+      subcategoryId: filters.includeUnisex || path == 'maternity' || path == 'school'
+          ? null
+          : choice?.hasShortcuts == true
+          ? choice!.branch
+          : path,
+      catalogue: true,
+    );
+    final page = response.result.value;
+    if (page == null) return response.result;
+    if (page.hasMore && ((page.nextCursor?.trim().isEmpty ?? true) || page.nextCursor == cursor)) {
+      return Result.failure('Could not confirm the next page.');
+    }
+    // Keep label ranges and other refinements local to avoid new index
+    // combinations. The view model continues through empty pages.
+    return Result.success(
+      ProductPage(
+        products: page.products
+            .where(
+              (p) =>
+                  (!sciFi ||
+                      p.subcategoryId == 'fiction/science-fiction' ||
+                      p.name.toLowerCase().contains(query.toLowerCase()) ||
+                      p.description.toLowerCase().contains(query.toLowerCase())) &&
+                  filters.matches(p, choice),
+            )
+            .toList(),
+        limit: page.limit,
+        nextCursor: page.nextCursor,
+        hasMore: page.hasMore,
+      ),
+    );
+  }
+
   /// Loads one page. [canFallBack] is false when the server was not reached (offline or timeout)
   /// or the user is not signed in (401): the catalogue would fail the same way.
   Future<({Result<ProductPage> result, bool canFallBack})> _loadPage(
@@ -142,6 +204,8 @@ final class HomeRepository implements IHomeRepository {
     String? cursor,
     String search = '',
     String categoryId = '',
+    String? subcategoryId,
+    bool catalogue = false,
     bool recommended = false,
   }) async {
     final result = await _apiService.get(
@@ -151,6 +215,7 @@ final class HomeRepository implements IHomeRepository {
         'cursor': ?cursor,
         if (search.isNotEmpty) 'search': search,
         if (categoryId.isNotEmpty) 'categoryId': categoryId,
+        if (subcategoryId != null && subcategoryId.isNotEmpty) 'subcategoryId': subcategoryId,
       },
     );
 
@@ -200,6 +265,7 @@ final class HomeRepository implements IHomeRepository {
     for (int i = 0; i < jsonList.length; i++) {
       try {
         final json = Map<String, dynamic>.from(jsonList[i] as Map);
+        json['description'] ??= '';
         final product = Product.fromJson(json);
         products.add(product);
       } catch (_) {
@@ -210,6 +276,9 @@ final class HomeRepository implements IHomeRepository {
       }
     }
 
+    if (catalogue && jsonList.isNotEmpty && products.isEmpty) {
+      return (result: Result<ProductPage>.failure('Could not read listings.'), canFallBack: false);
+    }
     SafeLog.count(AppLogEvent.homeProductsLoadSucceeded, products.length);
     final meta = _extractMeta(data);
     final nextCursor = meta.nextCursor;
