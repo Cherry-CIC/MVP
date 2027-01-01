@@ -58,8 +58,6 @@ class BasketListItem extends StatelessWidget {
                 if (product.displaySize.isNotEmpty)
                   Text(
                     product.displaySize,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
                     style: Theme.of(
                       context,
                     ).textTheme.bodySmall?.copyWith(fontSize: 16),

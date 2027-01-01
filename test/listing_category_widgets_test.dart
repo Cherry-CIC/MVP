@@ -24,6 +24,7 @@ import 'package:cherry_mvp/features/donation/models/donation_model.dart';
 import 'package:cherry_mvp/features/donation/models/postage_size_info.dart';
 import 'package:cherry_mvp/features/donation/widgets/donation_form.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart' show RenderParagraph;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:provider/provider.dart';
@@ -276,7 +277,7 @@ void main() {
     expect(selected, 'UK adult 6½ to 7½');
   });
 
-  testWidgets('a long basket size fits a narrow screen with enlarged text', (tester) async {
+  testWidgets('the full basket size wraps on a narrow screen with enlarged text', (tester) async {
     const label = 'UK 8 to 10 / EU 36 to 38 / US 4 to 6';
     final product = Product(
       id: 'dress',
@@ -305,10 +306,10 @@ void main() {
         ),
       );
       expect(tester.takeException(), isNull);
-      final size = tester.widget<Text>(find.text(label));
-      expect(size.maxLines, inInclusiveRange(1, 2));
-      expect(size.overflow, TextOverflow.ellipsis);
-      expect(find.byKey(const ValueKey('basket-charity-logo-dress')), findsOneWidget);
+      final size = tester.renderObject<RenderParagraph>(find.text(label));
+      expect(size.didExceedMaxLines, isFalse, reason: 'Size truncated at text scale $scale');
+      final logo = find.byKey(const ValueKey('basket-charity-logo-dress'));
+      expect(tester.getBottomLeft(find.text(label)).dy, lessThanOrEqualTo(tester.getTopLeft(logo).dy));
     }
   });
 

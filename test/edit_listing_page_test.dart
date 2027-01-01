@@ -148,7 +148,58 @@ void main() {
       });
     }
 
+    final bookWithStoredSize = _product(
+      name: 'A novel',
+      categoryName: 'Books',
+      subcategoryId: 'fiction/fantasy',
+      description: 'Light wear\n\nItem details\nAuthor or contributor: A Writer\nFormat: Paperback',
+    );
+    testWidgets('editing a book description leaves its stored size out of the update', (tester) async {
+      final repo = _EditRepository(product: bookWithStoredSize);
+      await _open(tester, repo);
+      final notes = _fieldText(tester, 'Description');
+      await tester.enterText(_field('Description'), notes.replaceFirst('Light wear', 'Creased cover'));
+      await _save(tester);
+      final draft = repo.savedDrafts.single;
+      expect(draft.size, 'Medium');
+      expect(draft.changedFields(repo.product, repo.product.productImages), {
+        'description': bookWithStoredSize.description.replaceFirst('Light wear', 'Creased cover'),
+      });
+      await tester.pumpAndSettle();
+    });
+
     if (FeatureFlags.listingCategories) {
+      testWidgets('changing the book type still applies the default size for the new type', (tester) async {
+        final repo = _EditRepository(product: bookWithStoredSize);
+        await _open(tester, repo);
+        for (final label in ['Category: Books › Fiction › Fantasy', 'Books', 'Fiction', 'Science fiction']) {
+          await tester.ensureVisible(find.text(label));
+          await tester.tap(find.text(label));
+          await tester.pumpAndSettle();
+        }
+        await _save(tester);
+        expect(repo.savedDrafts.single.changedFields(repo.product, repo.product.productImages), {
+          'subcategoryId': 'fiction/science-fiction',
+          'size': 'One Size',
+        });
+        await tester.pumpAndSettle();
+      });
+
+      testWidgets('a deliberate clothing size change is saved', (tester) async {
+        final repo = _EditRepository(
+          product: _product(categoryName: 'Women', subcategoryId: 'dresses/midi'),
+        );
+        await _open(tester, repo);
+        await tester.ensureVisible(find.text('Size on the label'));
+        await tester.tap(find.text('Size on the label'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('UK 4 (XXS)'));
+        await tester.pumpAndSettle();
+        await _save(tester);
+        expect(repo.savedDrafts.single.changedFields(repo.product, repo.product.productImages), {'size': 'UK 4'});
+        await tester.pumpAndSettle();
+      });
+
       for (final savedMaternity in [false, true]) {
         testWidgets('maternity to regular keeps the dress details (saved maternity = $savedMaternity)', (tester) async {
           final women = Category(
@@ -420,6 +471,8 @@ const _photoTwo = 'https://example.com/listing-two.jpg';
 Product _product({
   String name = 'Original wool coat',
   String description = 'A warm wool coat with two pockets.',
+  String? categoryName,
+  String? subcategoryId,
   List<String> images = const [_photoOne],
   int version = 2,
 }) => Product(
@@ -437,6 +490,16 @@ Product _product({
   size: 'Medium',
   postageSizeId: 'small',
   categoryId: 'category',
+  category: categoryName == null
+      ? null
+      : Category(
+          id: 'category',
+          name: categoryName,
+          imageUrl: '',
+          createdAt: DateTime(2025),
+          updatedAt: DateTime(2025),
+        ),
+  subcategoryId: subcategoryId,
   charityId: 'charity',
   status: 'active',
 );

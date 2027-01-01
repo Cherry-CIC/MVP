@@ -145,10 +145,18 @@ class _EditListingFormState extends State<_EditListingForm> {
   void _updateDetails() {
     final vm = context.read<EditListingViewModel>();
     final item = _item;
+    final choice = item?.choice;
+    final original = vm.original!;
+    // A hidden size must not be replaced by the default for a new listing.
+    final keepStoredSize =
+        choice != null &&
+        !choice.fitted &&
+        choice.parent.id == original.categoryId &&
+        choice.path == original.subcategoryId;
     vm.update(
       vm.draft!.copyWith(
-        choice: item?.choice,
-        size: item?.wireSize,
+        choice: choice,
+        size: keepStoredSize ? original.size : item?.wireSize,
         quality: item?.quality,
         description: item?.description(_description.text) ?? _description.text,
       ),
