@@ -53,19 +53,19 @@ class _ProductPageState extends State<ProductPage> {
   String? _hydratedDetailsRequestId;
   Product? _hydratedProduct;
   bool _hydratedListingUnavailable = false;
+  bool _checkingDetails = false;
+  bool _checkingCheckout = false;
   String? _sellerRequestId;
   Future<PublicUser?>? _sellerLoad;
   bool _sellerBlocked = false;
   int _productGeneration = 0;
   late int _accountVersion;
 
-  static bool _needsDetailHydration(Product? product) {
-    if (product == null || product.charity != null) {
-      return false;
-    }
-    final productId = product.id.trim();
-    final charityId = product.charityId?.trim();
-    return productId.isNotEmpty && charityId != null && charityId.isNotEmpty;
+  bool _needsDetailHydration(Product? product) {
+    if (product == null || product.id.trim().isEmpty) return false;
+    if (product.charity == null && (product.charityId?.trim().isNotEmpty ?? false)) return true;
+    // A fully populated buyer card can predate a hide on another device.
+    return !product.isSold && product.status != 'unlisted' && !context.read<CheckoutViewModel>().isOwnProduct(product);
   }
 
   @override
@@ -120,6 +120,8 @@ class _ProductPageState extends State<ProductPage> {
     _hydratedDetailsRequestId = null;
     _hydratedProduct = null;
     _hydratedListingUnavailable = false;
+    _checkingDetails = false;
+    _checkingCheckout = false;
     if (productId != null) {
       _productLoad = _fetchProductDetails(productId);
       return;
@@ -152,6 +154,7 @@ class _ProductPageState extends State<ProductPage> {
       return;
     }
     _hydratedDetailsRequestId = requestedId;
+    _checkingDetails = true;
     final generation = _productGeneration;
     unawaited(_runDetailHydration(requestedId, generation));
   }
@@ -166,14 +169,14 @@ class _ProductPageState extends State<ProductPage> {
         _hydratedDetailsRequestId != requestedId) {
       return;
     }
-    if (result.statusCode == 404 || result.errorCode == 'LISTING_NOT_FOUND') {
-      setState(() => _hydratedListingUnavailable = true);
-      return;
-    }
-    final fetched = result.value;
-    if (result.isSuccess && fetched != null && fetched.id == requestedId) {
-      setState(() => _hydratedProduct = fetched);
-    }
+    setState(() {
+      _checkingDetails = false;
+      if (result.statusCode == 404 || result.errorCode == 'LISTING_NOT_FOUND') {
+        _hydratedListingUnavailable = true;
+      } else if (result.isSuccess && result.value?.id == requestedId) {
+        _hydratedProduct = result.value;
+      }
+    });
   }
 
   @override
@@ -315,22 +318,11 @@ class _ProductPageState extends State<ProductPage> {
       bottomNavigationBar: !canBuy
           ? null
           : BottomCta(
-              enabled: true,
+              enabled: !_checkingDetails && !_checkingCheckout,
+              loading: _checkingCheckout,
               text: AppStrings.productPageBuyNow,
               textStyle: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
-              onPressed: () {
-                if (isGuest) {
-                  _openLogin(context);
-                  return;
-                }
-                checkoutViewModel.clearBasket();
-                if (!checkoutViewModel.addItem(displayedProduct)) {
-                  return;
-                }
-                context.read<NavigationProvider>().navigateTo(
-                  AppRoutes.checkout,
-                );
-              },
+              onPressed: () => _buy(displayedProduct),
             ),
       body: CustomScrollView(
         slivers: [
@@ -519,15 +511,58 @@ class _ProductPageState extends State<ProductPage> {
     GuestLogin.show(context);
   }
 
+  Future<void> _buy(Product displayed) async {
+    if (_checkingDetails || _checkingCheckout) return;
+    final auth = context.read<FirebaseAuth?>();
+    final uid = auth?.currentUser?.uid;
+    if (uid == null) {
+      _openLogin(context);
+      return;
+    }
+
+    // The seller may have hidden the item while this page was open.
+    final products = context.read<ProductViewModel>();
+    final generation = _productGeneration;
+    final account = _accountVersion;
+    if (!products.isAccountStateCurrent(account)) return;
+    setState(() => _checkingCheckout = true);
+    final result = await products.productRepository.fetchPublicProduct(displayed.id);
+    if (!mounted || generation != _productGeneration) return;
+    setState(() => _checkingCheckout = false);
+    if (ModalRoute.of(context)?.isCurrent != true ||
+        auth?.currentUser?.uid != uid ||
+        !products.isAccountStateCurrent(account)) {
+      return;
+    }
+
+    final fresh = result.value;
+    if (result.statusCode == 404 || result.errorCode == 'LISTING_NOT_FOUND') {
+      setState(() => _hydratedListingUnavailable = true);
+      return;
+    }
+    if (!result.isSuccess || fresh == null || fresh.id != displayed.id) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('We couldn’t check this listing. Please try again.')),
+      );
+      return;
+    }
+    final checkout = context.read<CheckoutViewModel>();
+    if (fresh.status != 'active' ||
+        fresh.number <= 0 ||
+        checkout.isOwnProduct(fresh) ||
+        products.isProductHidden(fresh)) {
+      setState(() => _hydratedListingUnavailable = true);
+      return;
+    }
+    checkout.clearBasket();
+    if (checkout.addItem(fresh)) context.read<NavigationProvider>().navigateTo(AppRoutes.checkout);
+  }
+
   void _refreshProduct(String productId) {
     if (!mounted) return;
     setState(() {
-      _requestedProductId = productId;
-      _hydratedDetailsRequestId = null;
-      _hydratedProduct = null;
-      _hydratedListingUnavailable = false;
       _productGeneration++;
-      _productLoad = _fetchProductDetails(productId);
+      _loadProduct(reloadId: productId);
     });
   }
 

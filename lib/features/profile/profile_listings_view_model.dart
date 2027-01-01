@@ -19,7 +19,7 @@ class ProfileListingsViewModel extends ChangeNotifier {
     String? Function()? currentUserIdProvider,
   }) : _currentUserIdProvider = currentUserIdProvider,
        _accountOwnerId = currentUserIdProvider?.call() {
-    deletedListings?.addListener(_removeDeletedListings);
+    deletedListings?.addListener(_reconcileListings);
   }
 
   Status _status = Status.uninitialized;
@@ -117,8 +117,7 @@ class ProfileListingsViewModel extends ChangeNotifier {
               (listing) => deletedListings?.contains(listing.id) != true && seenIds.add(listing.id),
             )
             .toList(growable: false);
-        _listings = [..._listings, ...newListings];
-        _syncVisibility(newListings, visibilityRead);
+        _listings = [..._listings, ..._syncVisibility(newListings, read: visibilityRead)];
         _setPagination(page);
       } else {
         _hasLoadMoreError = true;
@@ -203,8 +202,7 @@ class ProfileListingsViewModel extends ChangeNotifier {
 
       if (result.isSuccess && result.value != null) {
         final page = result.value!;
-        _listings = _deduplicate(page.listings);
-        _syncVisibility(_listings, visibilityRead);
+        _listings = _syncVisibility(_deduplicate(page.listings), read: visibilityRead);
         _setPagination(page);
         _status = Status.success;
       } else {
@@ -242,13 +240,18 @@ class ProfileListingsViewModel extends ChangeNotifier {
         .toList(growable: false);
   }
 
-  // Reconcile a timed-out write or a change made from another device.
-  void _syncVisibility(List<SellerListing> listings, int? read) {
-    for (final listing in listings) {
-      if (_accountOwnerId != null && listing.userId == _accountOwnerId && listing.canEdit) {
-        deletedListings?.setUnlisted(listing.id, listing.isHidden, read: read);
-      }
-    }
+  // A detail response can be newer than an open profile or a pending page.
+  List<SellerListing> _syncVisibility(List<SellerListing> listings, {int? read}) {
+    return listings
+        .map((listing) {
+          if (_accountOwnerId == null || listing.userId != _accountOwnerId || !listing.canEdit) return listing;
+          if (read != null) {
+            deletedListings?.setUnlisted(listing.id, listing.isHidden, read: read);
+          }
+          final hidden = deletedListings?.isUnlisted(listing.id);
+          return hidden == null || hidden == listing.isHidden ? listing : listing.withVisibility(hidden: hidden);
+        })
+        .toList(growable: false);
   }
 
   void _setPagination(ProfileListingsPage page) {
@@ -263,10 +266,10 @@ class ProfileListingsViewModel extends ChangeNotifier {
     return requestId == _requestSequence;
   }
 
-  void _removeDeletedListings() {
+  void _reconcileListings() {
     if (_disposed) return;
-    final listings = _deduplicate(_listings);
-    if (listings.length == _listings.length) return;
+    final listings = _syncVisibility(_deduplicate(_listings));
+    if (listEquals(listings, _listings)) return;
     _listings = listings;
     notifyListeners();
   }
@@ -275,7 +278,7 @@ class ProfileListingsViewModel extends ChangeNotifier {
   void dispose() {
     _disposed = true;
     _requestSequence++;
-    deletedListings?.removeListener(_removeDeletedListings);
+    deletedListings?.removeListener(_reconcileListings);
     super.dispose();
   }
 }

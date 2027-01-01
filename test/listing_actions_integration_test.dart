@@ -46,9 +46,24 @@ const _product = Product(
   status: 'active',
 );
 
-class _Products extends ProductRepository {
-  _Products(DeletedListings deleted) : super(const UnexpectedApiService(), deletedListings: deleted);
+class _DetailsApi extends UnexpectedApiService {
   Product current = _product;
+  int reads = 0;
+  bool unavailable = false;
+
+  @override
+  Future<Result<T>> get<T>(String endpoint, {Map<String, dynamic>? queryParameters}) async {
+    reads++;
+    if (unavailable) return Result.failure('Not found', statusCode: 404);
+    return Result.success({'success': true, 'data': current.toJson()} as T);
+  }
+}
+
+class _Products extends ProductRepository {
+  _Products(this.api, DeletedListings deleted) : super(api, deletedListings: deleted);
+  final _DetailsApi api;
+  Product get current => api.current;
+  set current(Product product) => api.current = product;
   final visibilityRequests = <bool>[];
   Future<Result<void>> Function()? visibilityResponse;
   @override
@@ -61,16 +76,8 @@ class _Products extends ProductRepository {
     return result;
   }
 
-  int reads = 0;
   int deletes = 0;
-  bool unavailable = false;
   Future<Result<void>> Function() respond = () async => Result.success(null, statusCode: 200);
-  @override
-  Future<Result<Product>> fetchProduct(String id) async {
-    reads++;
-    if (unavailable) return Result.failure('Not found', statusCode: 404);
-    return Result.success(current);
-  }
 
   @override
   Future<Result<void>> deleteProduct(String id) {
@@ -156,7 +163,7 @@ class _Donation implements IDonationRepository {
 
 class _Harness {
   _Harness({this.uid = 'seller', bool sold = false}) {
-    products = _Products(deleted);
+    products = _Products(_DetailsApi(), deleted);
     profileRepo = _Profile(products, sold: sold);
     profile = ProfileListingsViewModel(
       repository: profileRepo,
@@ -274,6 +281,29 @@ Future<void> _changeVisibility(WidgetTester tester, String action) async {
 
 void main() {
   for (final initiallyHidden in [false, true]) {
+    testWidgets('seller card reflects a remote ${initiallyHidden ? "restore" : "hide"} on return from details', (
+      tester,
+    ) async {
+      final h = _Harness();
+      final hidden = Product.fromJson({..._product.toJson(), 'status': 'unlisted'});
+      h.products.current = initiallyHidden ? hidden : _product;
+      await h.pump(tester);
+      expect(h.profile.listings.single.isHidden, initiallyHidden);
+
+      h.products.current = initiallyHidden ? _product : hidden;
+      await tester.tap(find.text('Blue jacket'));
+      await tester.pumpAndSettle();
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+
+      expect(h.products.api.reads, 1);
+      expect(h.profileRepo.reads, 1);
+      expect(h.profile.listings.single.isHidden, !initiallyHidden);
+      expect(find.text('Hidden'), initiallyHidden ? findsNothing : findsOneWidget);
+      await _openVisibility(tester, initiallyHidden ? 'Hide' : 'Restore');
+      expect(h.products.visibilityRequests, isEmpty);
+    });
+
     testWidgets('retained owner details reflect a second route’s ${initiallyHidden ? "restore" : "hide"}', (
       tester,
     ) async {
@@ -495,7 +525,7 @@ void main() {
       tester,
     ) async {
       final h = _Harness(uid: 'buyer');
-      h.products.unavailable = true;
+      h.products.api.unavailable = true;
       await h.pump(tester);
       unawaited(
         h.nav.navigateTo(
@@ -506,7 +536,7 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      expect(h.products.reads, 1);
+      expect(h.products.api.reads, 1);
       expect(find.text('This listing is no longer available.'), findsOneWidget);
       expect(find.text('Buy Now'), findsNothing);
       expect(h.deleted.contains('listing'), isFalse);
@@ -606,7 +636,7 @@ void main() {
     await tester.pumpAndSettle();
     h.products.current = Product.fromJson({..._product.toJson(), 'userId': 'someone-else'});
     await _chooseDelete(tester);
-    expect(h.products.reads, 1);
+    expect(h.products.api.reads, 1);
     expect(h.profileRepo.reads, 2);
     expect(h.deleted.contains('listing'), isFalse);
     expect(find.text(DeleteListingOutcome.notOwner.message), findsOneWidget);

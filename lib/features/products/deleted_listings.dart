@@ -44,8 +44,12 @@ class DeletedListings extends ChangeNotifier {
     if (key.isEmpty || contains(key)) return;
     final previous = _visibility[key];
     if (read != null && read < (previous?.revision ?? 0)) return;
-    // Remember restores for older owner routes without tracking the whole feed.
-    if (read != null && previous == null && !hidden) return;
+    // Remember the first active result so older hidden responses cannot
+    // override it. Keep changedAt at zero until visibility actually changes.
+    if (read != null && previous == null && !hidden) {
+      _visibility[key] = (hidden: false, revision: read, changedAt: 0);
+      return;
+    }
     final now = ++_revision;
     final changed = previous?.hidden != hidden;
     _visibility[key] = (hidden: hidden, revision: read ?? now, changedAt: changed ? now : previous!.changedAt);

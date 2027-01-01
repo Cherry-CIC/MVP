@@ -35,6 +35,12 @@ class _DonationRepositoryStub implements IDonationRepository {
 class _ProductRepositoryStub extends ProductRepository {
   _ProductRepositoryStub() : super(const UnexpectedApiService());
 
+  @override
+  Future<Result<Product>> fetchProduct(String productId) async => Result.success(_product);
+
+  @override
+  Future<Result<Product>> fetchPublicProduct(String productId) => fetchProduct(productId);
+
   int likeCount = 0;
 
   @override
@@ -256,6 +262,7 @@ void main() {
 
 const _product = Product(
   id: 'product-1',
+  status: 'active',
   userId: 'seller-1',
   name: 'Jumper',
   description: 'Blue jumper',

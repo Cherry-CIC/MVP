@@ -231,6 +231,40 @@ void main() {
     expect(deletedListings.hiddenFromPublic('coat'), isTrue);
   });
 
+  test('an older response cannot undo a newer profile or detail visibility check', () async {
+    const coat = SellerListing(
+      id: 'coat',
+      userId: 'seller',
+      name: 'Coat',
+      imageUrls: [],
+      price: 7,
+      status: 'active',
+      number: 1,
+    );
+    const page = ProfileListingsPage(listings: [coat], limit: 20, nextCursor: null, hasMore: false);
+    final pending = Completer<Result<ProfileListingsPage>>();
+    final repository = _ListingsRepository()..responses.addAll([Future.value(Result.success(page)), pending.future]);
+    final profile = ProfileListingsViewModel(
+      repository: repository,
+      deletedListings: deletedListings,
+      currentUserIdProvider: () => 'seller',
+    );
+    addTearDown(profile.dispose);
+
+    final oldDetails = deletedListings.beginRead();
+    await profile.loadInitialListings();
+    deletedListings.setUnlisted('coat', true, read: oldDetails);
+    expect(profile.listings.single.isHidden, isFalse);
+
+    final refresh = profile.refreshListings();
+    deletedListings.setUnlisted('coat', true, read: deletedListings.beginRead());
+    expect(profile.listings.single.isHidden, isTrue);
+    pending.complete(Result.success(page));
+    await refresh;
+    expect(profile.listings.single.isHidden, isTrue);
+    expect(repository.requests, 2);
+  });
+
   test('seller visibility keeps later pages and supersedes a stale refresh', () async {
     const coat = SellerListing(
       id: 'coat', name: 'Coat', imageUrls: [], price: 7, userId: 'seller', status: 'active', number: 1,
