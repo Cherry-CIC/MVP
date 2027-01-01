@@ -9,6 +9,7 @@ class SellerListing {
 
   // A sale notice requires the API's explicit sold status.
   bool get isSold => status == 'sold';
+  bool get isHidden => status == 'unlisted';
 
   bool get isKnownSold => status?.toLowerCase() == 'sold' || (number != null && number! <= 0);
   bool get canEdit => !isKnownSold && (status == 'active' || status == 'unlisted') && number != null && number! > 0;
@@ -22,6 +23,16 @@ class SellerListing {
     this.status,
     this.number,
   });
+
+  SellerListing withVisibility({required bool hidden}) => SellerListing(
+    id: id,
+    name: name,
+    imageUrls: imageUrls,
+    price: price,
+    userId: userId,
+    status: hidden ? 'unlisted' : 'active',
+    number: number,
+  );
 
   static SellerListing? tryFromJson(dynamic value) {
     if (value is! Map) {

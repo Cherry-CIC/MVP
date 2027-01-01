@@ -80,6 +80,7 @@ class ProductRepository {
     try {
       final isGuest = _isGuest;
       final blockedHydration = isGuest ? null : blockedUsers?.ensureHydrated();
+      final visibilityRead = deletedListings?.beginRead();
       final result = await _apiService.get<dynamic>(
         isGuest || publicOnly
             ? ApiEndpoints.publicProductWithDetailsById(productId)
@@ -122,9 +123,39 @@ class ProductRepository {
         return _deletedListingFailure();
       }
 
+      if (product.status == 'active' || product.status == 'unlisted') {
+        deletedListings?.setUnlisted(product.id, product.status == 'unlisted', read: visibilityRead);
+      }
       return Result.success(product);
     } catch (_) {
       return Result.failure(failureMessage);
+    }
+  }
+
+  Future<Result<void>> setListingHidden(String productId, {required String ownerId, required bool hidden}) async {
+    const failure = 'We couldn’t confirm the change. Refresh your listings to check.';
+    if (_validateProductId(productId) != null || ownerId.trim().isEmpty || deletedListings?.contains(productId) == true) {
+      return Result.failure(failure);
+    }
+    try {
+      final result = await _apiService.post<dynamic>(
+        hidden ? ApiEndpoints.unlistProduct(productId) : ApiEndpoints.relistProduct(productId),
+      );
+      if (!result.isSuccess) {
+        return Result.failure(failure, statusCode: result.statusCode, errorCode: result.errorCode);
+      }
+      final response = result.value;
+      final data = response is Map && response['success'] == true ? response['data'] : null;
+      if (result.statusCode != 200 ||
+          data is! Map ||
+          data['id'] != productId ||
+          data['userId'] != ownerId ||
+          data['status'] != (hidden ? 'unlisted' : 'active')) {
+        return Result.failure(failure);
+      }
+      return Result.success(null, statusCode: 200);
+    } catch (_) {
+      return Result.failure(failure);
     }
   }
 
@@ -239,6 +270,7 @@ class ProductRepository {
       final products = <Product>[];
       var skippedRows = false;
       final seenCursors = <String>{};
+      final visibilityRead = deletedListings?.beginRead();
       String? cursor;
       do {
         final result = await _apiService.get<dynamic>(
@@ -290,6 +322,7 @@ class ProductRepository {
         cursor = next;
       } while (true);
 
+      deletedListings?.reconcilePublic(products, visibilityRead);
       final visible = _visibleLikedProducts(products);
       return skippedRows ? PartialLikedProducts(visible) : Result.success(visible);
     } catch (_) {
@@ -302,7 +335,7 @@ class ProductRepository {
     return [
       for (final product in products)
         if (blockedUsers?.contains(product.userId) != true &&
-            deletedListings?.contains(product.id) != true &&
+            !product.hiddenFromPublic(deletedListings) &&
             seen.add(product.id))
           product,
     ];

@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:cherry_mvp/core/utils/result.dart';
 import 'package:cherry_mvp/features/products/deleted_listings.dart';
 import 'package:cherry_mvp/features/products/product_repository.dart';
 import 'package:flutter/foundation.dart';
@@ -84,6 +85,26 @@ class DeleteListingViewModel extends ChangeNotifier {
 
   bool canDelete(String id, {required String? ownerId, required bool knownSold}) =>
       owns(ownerId) && !knownSold && !deletedListings.contains(id);
+
+  // Share the per-listing lock with deletion, including across routes.
+  Future<Result<void>?> setHidden(
+    String id, {
+    required String ownerId,
+    required bool hidden,
+    required ListingActionSession actionSession,
+  }) async {
+    if (!isCurrent(actionSession) || !owns(ownerId) || deletedListings.contains(id) || !_pending.add(id)) return null;
+    notifyListeners();
+    try {
+      final result = await repository.setListingHidden(id, ownerId: ownerId, hidden: hidden);
+      if (!isCurrent(actionSession)) return null;
+      if (result.isSuccess) deletedListings.setUnlisted(id, hidden);
+      return result;
+    } finally {
+      _pending.remove(id);
+      if (!_disposed) notifyListeners();
+    }
+  }
 
   Future<DeleteListingOutcome> delete(
     String id, {

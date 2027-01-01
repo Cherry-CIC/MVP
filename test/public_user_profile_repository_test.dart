@@ -75,6 +75,7 @@ void main() {
       expect(result.value!.user.id, userId);
       expect(result.value!.products.single.userId, userId);
       expect(result.value!.products.single.price, 12.5);
+      expect(result.value!.products.single.status, 'active');
       expect(result.value!.nextCursor, 'next-page');
       expect(result.value!.hasMore, isTrue);
     });

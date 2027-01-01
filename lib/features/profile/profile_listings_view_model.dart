@@ -19,7 +19,7 @@ class ProfileListingsViewModel extends ChangeNotifier {
     String? Function()? currentUserIdProvider,
   }) : _currentUserIdProvider = currentUserIdProvider,
        _accountOwnerId = currentUserIdProvider?.call() {
-    deletedListings?.addListener(_removeDeletedListings);
+    deletedListings?.addListener(_reconcileListings);
   }
 
   Status _status = Status.uninitialized;
@@ -60,6 +60,21 @@ class ProfileListingsViewModel extends ChangeNotifier {
     await _fetchFirstPage(clearListings: false, supersedeInFlight: true);
   }
 
+  /// Keep the seller's position, even for a card on a later page.
+  Future<void> applyListingVisibility(String id, {required bool hidden}) async {
+    if (_disposed) return;
+    updateCurrentAccount();
+    _listings = [
+      for (final listing in _listings)
+        if (listing.id == id && listing.canEdit) listing.withVisibility(hidden: hidden) else listing,
+    ];
+    notifyListeners();
+    // A request started before the change may still contain the old status.
+    if (_isFirstPageLoading || (_isLoadingMore && !_listings.any((listing) => listing.id == id))) {
+      await refreshListings();
+    }
+  }
+
   /// An edited listing must not retain its old card if the refresh fails.
   Future<void> refreshAfterListingEdit() async {
     _isRefreshing = false;
@@ -84,6 +99,7 @@ class ProfileListingsViewModel extends ChangeNotifier {
     notifyListeners();
 
     try {
+      final visibilityRead = deletedListings?.beginRead();
       final result = await repository.fetchListings(
         limit: defaultPageSize,
         cursor: cursor,
@@ -96,10 +112,12 @@ class ProfileListingsViewModel extends ChangeNotifier {
       if (result.isSuccess && result.value != null) {
         final page = result.value!;
         final seenIds = _listings.map((listing) => listing.id).toSet();
-        final newListings = page.listings.where(
-          (listing) => deletedListings?.contains(listing.id) != true && seenIds.add(listing.id),
-        );
-        _listings = [..._listings, ...newListings];
+        final newListings = page.listings
+            .where(
+              (listing) => deletedListings?.contains(listing.id) != true && seenIds.add(listing.id),
+            )
+            .toList(growable: false);
+        _listings = [..._listings, ..._syncVisibility(newListings, read: visibilityRead)];
         _setPagination(page);
       } else {
         _hasLoadMoreError = true;
@@ -173,6 +191,7 @@ class ProfileListingsViewModel extends ChangeNotifier {
     notifyListeners();
 
     try {
+      final visibilityRead = deletedListings?.beginRead();
       final result = await repository.fetchListings(
         limit: defaultPageSize,
       );
@@ -183,7 +202,7 @@ class ProfileListingsViewModel extends ChangeNotifier {
 
       if (result.isSuccess && result.value != null) {
         final page = result.value!;
-        _listings = _deduplicate(page.listings);
+        _listings = _syncVisibility(_deduplicate(page.listings), read: visibilityRead);
         _setPagination(page);
         _status = Status.success;
       } else {
@@ -221,6 +240,20 @@ class ProfileListingsViewModel extends ChangeNotifier {
         .toList(growable: false);
   }
 
+  // A detail response can be newer than an open profile or a pending page.
+  List<SellerListing> _syncVisibility(List<SellerListing> listings, {int? read}) {
+    return listings
+        .map((listing) {
+          if (_accountOwnerId == null || listing.userId != _accountOwnerId || !listing.canEdit) return listing;
+          if (read != null) {
+            deletedListings?.setUnlisted(listing.id, listing.isHidden, read: read);
+          }
+          final hidden = deletedListings?.isUnlisted(listing.id);
+          return hidden == null || hidden == listing.isHidden ? listing : listing.withVisibility(hidden: hidden);
+        })
+        .toList(growable: false);
+  }
+
   void _setPagination(ProfileListingsPage page) {
     final cursor = page.nextCursor?.trim();
     _nextCursor = cursor == null || cursor.isEmpty ? null : cursor;
@@ -233,10 +266,10 @@ class ProfileListingsViewModel extends ChangeNotifier {
     return requestId == _requestSequence;
   }
 
-  void _removeDeletedListings() {
+  void _reconcileListings() {
     if (_disposed) return;
-    final listings = _deduplicate(_listings);
-    if (listings.length == _listings.length) return;
+    final listings = _syncVisibility(_deduplicate(_listings));
+    if (listEquals(listings, _listings)) return;
     _listings = listings;
     notifyListeners();
   }
@@ -245,7 +278,7 @@ class ProfileListingsViewModel extends ChangeNotifier {
   void dispose() {
     _disposed = true;
     _requestSequence++;
-    deletedListings?.removeListener(_removeDeletedListings);
+    deletedListings?.removeListener(_reconcileListings);
     super.dispose();
   }
 }

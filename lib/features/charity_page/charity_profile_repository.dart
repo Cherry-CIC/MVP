@@ -388,6 +388,7 @@ class CharityProfileRepository implements ICharityProfileRepository {
       postageSizeId: postageSizeId,
       categoryId: _identifier(value['categoryId'] ?? value['category_id']),
       charityId: productCharityId,
+      status: status,
       createdAt: _text(value['createdAt']),
       updatedAt: _text(value['updatedAt']),
       category: _parseCategory(value['category']),

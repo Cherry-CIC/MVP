@@ -164,9 +164,13 @@ class DioApiService implements ApiService {
         data: data,
         options: _safeOptions('POST', endpoint),
       );
-      return Result.success(response.data as T);
+      return Result.success(response.data as T, statusCode: response.statusCode);
     } on DioException catch (e) {
-      return Result.failure(_handleDioError(e));
+      return Result.failure(
+        _handleDioError(e),
+        statusCode: e.response?.statusCode,
+        errorCode: _responseErrorCode(e.response?.data),
+      );
     } catch (_) {
       SafeLog.event(
         AppLogEvent.unexpectedPostFailure,

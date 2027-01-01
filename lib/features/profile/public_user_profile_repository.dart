@@ -262,6 +262,7 @@ class PublicUserProfileRepository implements IPublicUserProfileRepository {
       postageSizeId: postageSizeId,
       categoryId: _identifier(value['categoryId'] ?? value['category_id']),
       charityId: _identifier(value['charityId'] ?? value['charity_id']),
+      status: status,
       createdAt: _text(value['createdAt']),
       updatedAt: _text(value['updatedAt']),
       category: _publicCategory(value['category']),

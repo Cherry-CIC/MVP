@@ -44,6 +44,9 @@ class _ProductRepositoryStub extends ProductRepository {
   _ProductRepositoryStub() : super(const UnexpectedApiService());
 
   @override
+  Future<Result<Product>> fetchPublicProduct(String productId) => fetchProduct(productId);
+
+  @override
   Future<Result<Product>> fetchProduct(String productId) async => Result.success(
     productId == _selectedProduct.id ? _selectedProduct : _firstProduct,
   );
@@ -166,6 +169,7 @@ const _firstProduct = Product(
 
 const _selectedProduct = Product(
   id: 'home-selected-product',
+  status: 'active',
   userId: 'seller-2',
   name: 'Blue jumper',
   description: 'A blue jumper from the selected seller',

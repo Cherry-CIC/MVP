@@ -168,7 +168,7 @@ class CheckoutViewModel extends ChangeNotifier {
 
   // Existing basket methods
   bool addItem(Product product) {
-    if (isOwnProduct(product) || product.isSold) {
+    if (isOwnProduct(product) || product.isSold || product.status == 'unlisted') {
       return false;
     }
 

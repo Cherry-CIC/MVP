@@ -31,7 +31,7 @@ class LikedItemsViewModel extends ChangeNotifier {
   }) {
     _accountStateVersion = productViewModel.accountStateVersion;
     productViewModel.addListener(_handleProductStateChange);
-    deletedListings?.addListener(_removeHiddenListings);
+    deletedListings?.addListener(_syncListingVisibility);
     blockedUsers?.addListener(_removeHiddenListings);
   }
 
@@ -80,6 +80,7 @@ class LikedItemsViewModel extends ChangeNotifier {
     if (_disposed) return;
     final request = ++_requestSequence;
     final read = productViewModel.beginProductRead();
+    final visibilityRead = productViewModel.deletedListings?.beginRead();
     final accountStateVersion = productViewModel.accountStateVersion;
     _accountStateVersion = accountStateVersion;
     _status = LikedItemsStatus.loading;
@@ -106,8 +107,13 @@ class LikedItemsViewModel extends ChangeNotifier {
       return;
     }
 
-    productViewModel.cacheLikedProducts(result.value ?? const [], read: read, replace: result is! PartialLikedProducts);
-    _products = List.unmodifiable(productViewModel.cachedLikedProducts.where((p) => !_isHidden(p)));
+    productViewModel.cacheLikedProducts(
+      result.value ?? const [],
+      read: read,
+      visibilityRead: visibilityRead,
+      replace: result is! PartialLikedProducts,
+    );
+    _products = _visibleLikedProducts;
     _status = _products.isEmpty ? LikedItemsStatus.empty : LikedItemsStatus.loaded;
     notifyListeners();
   }
@@ -286,12 +292,30 @@ class LikedItemsViewModel extends ChangeNotifier {
     return normalizedName.isNotEmpty ? normalizedName : charity.id.trim();
   }
 
-  bool _isDeleted(String id) => deletedListings?.contains(id) == true || productViewModel.isProductDeleted(id);
+  bool _isHidden(Product product) =>
+      product.hiddenFromPublic(deletedListings) ||
+      blockedUsers?.contains(product.userId) == true ||
+      productViewModel.isProductHidden(product);
 
-  bool _isSellerBlocked(String? userId) =>
-      blockedUsers?.contains(userId) == true || productViewModel.isSellerBlocked(userId);
+  List<Product> get _visibleLikedProducts =>
+      List.unmodifiable(productViewModel.cachedLikedProducts.where((p) => !_isHidden(p)));
 
-  bool _isHidden(Product product) => _isDeleted(product.id) || _isSellerBlocked(product.userId);
+  void _syncListingVisibility() {
+    if (_disposed) return;
+    if (!productViewModel.isAccountStateCurrent(_accountStateVersion)) {
+      _clearProductsAfterAccountChange();
+      return;
+    }
+    if (_status != LikedItemsStatus.loaded && _status != LikedItemsStatus.empty) {
+      _removeHiddenListings();
+      return;
+    }
+    final visible = _visibleLikedProducts;
+    if (listEquals(visible, _products)) return;
+    _products = visible;
+    _status = _products.isEmpty ? LikedItemsStatus.empty : LikedItemsStatus.loaded;
+    notifyListeners();
+  }
 
   void _removeHiddenListings() {
     if (_disposed) return;
@@ -310,7 +334,7 @@ class LikedItemsViewModel extends ChangeNotifier {
     _requestSequence++;
     _charitiesRequestSequence++;
     productViewModel.removeListener(_handleProductStateChange);
-    deletedListings?.removeListener(_removeHiddenListings);
+    deletedListings?.removeListener(_syncListingVisibility);
     blockedUsers?.removeListener(_removeHiddenListings);
     super.dispose();
   }

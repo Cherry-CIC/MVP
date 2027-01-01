@@ -236,6 +236,7 @@ void main() {
     expect(page1.isSuccess, isTrue);
     expect(page1.value?.products.map((p) => p.id), ['p-dogs']);
     expect(page1.value?.products.single.description, '');
+    expect(page1.value?.products.single.status, 'active');
     expect(page1.value?.nextCursor, 'cursor-page-2');
     expect(page1.value?.hasMore, isTrue);
     expect(api.requestedEndpoints, [ApiEndpoints.productsWithDetails]);

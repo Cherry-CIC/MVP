@@ -7,6 +7,7 @@ import 'package:cherry_mvp/core/services/network/api_service.dart';
 import 'package:cherry_mvp/core/utils/result.dart';
 import 'package:cherry_mvp/core/router/nav_provider.dart';
 import 'package:cherry_mvp/features/products/blocked_users.dart';
+import 'package:cherry_mvp/features/products/deleted_listings.dart';
 import 'package:cherry_mvp/features/products/product_repository.dart';
 import 'package:cherry_mvp/features/products/product_viewmodel.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -72,6 +73,26 @@ class _RecordingApiService implements ApiService {
 
 void main() {
   group('ProductRepository.fetchProduct', () {
+    test('only fresh public details can undo a local hide', () async {
+      final listings = DeletedListings();
+      addTearDown(listings.dispose);
+      final pending = Completer<dynamic>();
+      final active = {
+        'success': true,
+        'data': {..._productJson(id: 'coat'), 'status': 'active'},
+      };
+      final api = _RecordingApiService(getPages: [pending.future, active]);
+      final repository = ProductRepository(api, deletedListings: listings);
+      final read = repository.fetchPublicProduct('coat');
+      listings.setUnlisted('coat', true);
+      pending.complete(active);
+      expect((await read).value!.hiddenFromPublic(listings), isTrue);
+      expect((await repository.fetchPublicProduct('coat')).value!.hiddenFromPublic(listings), isFalse);
+      listings.add('coat');
+      expect((await repository.fetchPublicProduct('coat')).statusCode, 404);
+      expect(api.pageIndex, 2);
+    });
+
     test(
       'loads the requested listing with its owner and full details',
       () async {
@@ -267,6 +288,33 @@ void main() {
   });
 
   group('ProductRepository.fetchLikedProducts', () {
+    test('only a valid fresh liked-items response can clear a hide', () async {
+      final listings = DeletedListings();
+      addTearDown(listings.dispose);
+      final page = {
+        'data': {
+          'products': [
+            {..._productJson(id: 'coat'), 'status': 'active'},
+          ],
+        },
+      };
+      final api = _RecordingApiService(
+        getPages: [
+          {
+            ...page,
+            'meta': {'hasMore': true, 'nextCursor': ''},
+          },
+          page,
+        ],
+      );
+      final repository = ProductRepository(api, deletedListings: listings);
+      listings.setUnlisted('coat', true);
+      expect((await repository.fetchLikedProducts()).isSuccess, isFalse);
+      expect(listings.hiddenFromPublic('coat'), isTrue);
+      expect((await repository.fetchLikedProducts()).value!.single.id, 'coat');
+      expect(listings.hiddenFromPublic('coat'), isFalse);
+    });
+
     test('uses the authenticated liked-products endpoint and parses products', () async {
       final apiService = _RecordingApiService(
         getValue: {

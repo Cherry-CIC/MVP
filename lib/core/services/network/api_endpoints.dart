@@ -66,6 +66,9 @@ class ApiEndpoints {
     return '$products/${Uri.encodeComponent(productId)}';
   }
 
+  static String unlistProduct(String productId) => '${productById(productId)}/unlist';
+  static String relistProduct(String productId) => '${productById(productId)}/relist';
+
   static String productWithDetailsById(String productId) {
     return '${productById(productId)}/with-details';
   }

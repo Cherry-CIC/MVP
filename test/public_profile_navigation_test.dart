@@ -177,6 +177,135 @@ Future<({NavigationProvider navigator, ProductViewModel products, CheckoutViewMo
 }
 
 void main() {
+  testWidgets('opening a complete cached card checks availability even with charity details', (tester) async {
+    final card = _product(
+      charity: Charity(
+        id: 'mind',
+        name: 'Mind',
+        imageUrl: AppImages.mind,
+        createdAt: DateTime(2025),
+        updatedAt: DateTime(2025),
+      ),
+    );
+    final response = Completer<Result<dynamic>>();
+    final api = _StubProductDetailsApiService((_) => response.future);
+    final app = await _pumpApp(tester, repository: _PublicProfileRepository(), apiService: api);
+    app.products.goToProductPage(card);
+    await tester.pumpAndSettle();
+    expect(api.requestedEndpoints, [ApiEndpoints.productWithDetailsById(card.id)]);
+    expect(tester.widget<BottomCta>(find.byType(BottomCta)).enabled, isFalse);
+
+    response.complete(Result.failure('Unavailable', statusCode: 404));
+    await tester.pumpAndSettle();
+    expect(find.text('This listing is no longer available.'), findsOneWidget);
+    expect(find.text(AppStrings.productPageBuyNow), findsNothing);
+    expect(app.checkout.basketItems, isEmpty);
+  });
+
+  testWidgets('a listing hidden after opening cannot replace the basket or enter checkout', (tester) async {
+    final card = _product();
+    final existing = _product(id: 'other');
+    final api = _StubProductDetailsApiService((endpoint) async {
+      if (endpoint == ApiEndpoints.productWithDetailsById(card.id)) {
+        return Result.success({
+          'success': true,
+          'data': {...card.toJson(), 'status': 'active'},
+        });
+      }
+      return Result.failure('Unavailable', statusCode: 404);
+    });
+    final app = await _pumpApp(tester, repository: _PublicProfileRepository(), apiService: api);
+    app.checkout.addItem(existing);
+    app.navigator.navigateTo(AppRoutes.product, arguments: {'productId': card.id});
+    await tester.pumpAndSettle();
+    await tester.tap(find.text(AppStrings.productPageBuyNow));
+    await tester.pumpAndSettle();
+    expect(api.requestedEndpoints, [
+      ApiEndpoints.productWithDetailsById(card.id),
+      ApiEndpoints.publicProductWithDetailsById(card.id),
+    ]);
+    expect(find.text('This listing is no longer available.'), findsOneWidget);
+    expect(find.text('Checkout destination'), findsNothing);
+    expect(app.checkout.basketItems, [existing]);
+  });
+
+  testWidgets('a failed check preserves the basket and a single retry uses the fresh listing', (tester) async {
+    final card = _product();
+    final existing = _product(id: 'other');
+    final pending = Completer<Result<dynamic>>();
+    final initial = {
+      'success': true,
+      'data': {...card.toJson(), 'status': 'active'},
+    };
+    var checks = 0;
+    final api = _StubProductDetailsApiService((endpoint) async {
+      if (endpoint == ApiEndpoints.productWithDetailsById(card.id)) return Result.success(initial);
+      checks++;
+      if (checks == 1) return Result.failure('PRIVATE', statusCode: 503);
+      return pending.future;
+    });
+    final app = await _pumpApp(tester, repository: _PublicProfileRepository(), apiService: api);
+    app.checkout.addItem(existing);
+    app.products.goToProductPage(card);
+    await tester.pumpAndSettle();
+    final buy = find.text(AppStrings.productPageBuyNow);
+    await tester.tap(buy);
+    await tester.pumpAndSettle();
+    expect(find.textContaining('We couldn’t check this listing'), findsOneWidget);
+    expect(find.textContaining('PRIVATE'), findsNothing);
+    expect(app.checkout.basketItems, [existing]);
+
+    await tester.tap(buy);
+    await tester.tap(buy);
+    await tester.pump();
+    expect(checks, 2);
+    expect(tester.widget<BottomCta>(find.byType(BottomCta)).loading, isTrue);
+    expect(app.checkout.basketItems, [existing]);
+    pending.complete(
+      Result.success({
+        'success': true,
+        'data': {...card.toJson(), 'status': 'active', 'price': 15},
+      }),
+    );
+    await tester.pumpAndSettle();
+    expect(app.checkout.basketItems.single.price, 15);
+    expect(find.text('Checkout destination'), findsOneWidget);
+  });
+
+  for (final leavePage in [true, false]) {
+    testWidgets('a late checkout check is ignored after ${leavePage ? "leaving" : "switching accounts"}', (
+      tester,
+    ) async {
+      final auth = TestFirebaseAuth();
+      final card = _product();
+      final active = {
+        'success': true,
+        'data': {...card.toJson(), 'status': 'active'},
+      };
+      final pending = Completer<Result<dynamic>>();
+      final api = _StubProductDetailsApiService((endpoint) async {
+        if (endpoint == ApiEndpoints.publicProductWithDetailsById(card.id)) return pending.future;
+        return Result.success(active);
+      });
+      final app = await _pumpApp(tester, repository: _PublicProfileRepository(), apiService: api, session: auth);
+      app.products.goToProductPage(card);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(AppStrings.productPageBuyNow));
+      await tester.pump();
+      expect(api.requestedEndpoints.last, ApiEndpoints.publicProductWithDetailsById(card.id));
+      if (leavePage) {
+        app.navigator.goBack();
+      } else {
+        auth.currentUser = TestUser('other-buyer');
+      }
+      pending.complete(Result.success(active));
+      await tester.pumpAndSettle();
+      expect(app.checkout.basketItems, isEmpty);
+      expect(find.text('Checkout destination'), findsNothing);
+      expect(tester.takeException(), isNull);
+    });
+  }
+
   testWidgets('guest details cannot be bought until the new account reloads them', (tester) async {
     final auth = TestFirebaseAuth(null);
     final product = _product();
@@ -326,7 +455,14 @@ void main() {
     final firstProduct = _product();
     final secondProduct = _product(id: 'second-listing', name: 'Second coat', likes: 4);
     final repository = _PublicProfileRepository(products: [secondProduct]);
-    final app = await _pumpApp(tester, repository: repository);
+    final api = _StubProductDetailsApiService((endpoint) async {
+      final product = endpoint.contains(secondProduct.id) ? secondProduct : firstProduct;
+      return Result.success({
+        'success': true,
+        'data': {...product.toJson(), 'status': 'active'},
+      });
+    });
+    final app = await _pumpApp(tester, repository: repository, apiService: api);
     final homeProduct = _product(id: secondProduct.id, likes: 3);
     app.products.beginProductCountRefresh()([homeProduct]);
     app.products.goToProductPage(firstProduct);
@@ -364,7 +500,8 @@ void main() {
     expect(buyButton, findsOneWidget);
     await tester.tap(buyButton);
     await tester.pumpAndSettle();
-    expect(app.checkout.basketItems, [same(firstProduct)]);
+    expect(api.requestedEndpoints.last, ApiEndpoints.publicProductWithDetailsById(firstProduct.id));
+    expect(app.checkout.basketItems.single.id, firstProduct.id);
     expect(find.text('Checkout destination'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
@@ -439,6 +576,14 @@ void main() {
       );
       final detailsCompleter = Completer<Result<dynamic>>();
       final apiService = _StubProductDetailsApiService((endpoint) {
+        if (endpoint == ApiEndpoints.productWithDetailsById(firstProduct.id)) {
+          return Future.value(
+            Result.success({
+              'success': true,
+              'data': {...firstProduct.toJson(), 'charity': homeCharity.toJson()},
+            }),
+          );
+        }
         expect(endpoint, ApiEndpoints.productWithDetailsById('second-listing'));
         return detailsCompleter.future;
       });
@@ -466,6 +611,7 @@ void main() {
       expect(find.text('White Zara skirt description'), findsOneWidget);
       expect(find.byType(ProductCharityCard), findsNothing);
       expect(apiService.requestedEndpoints, [
+        ApiEndpoints.productWithDetailsById(firstProduct.id),
         ApiEndpoints.productWithDetailsById('second-listing'),
       ]);
 
@@ -507,7 +653,7 @@ void main() {
       expect(find.text(AppStrings.productPageCharityLearnMore), findsOneWidget);
       expect(app.products.getLikesCount(profileSummaryProduct), 1);
       expect(app.products.isProductLiked(profileSummaryProduct.id), isTrue);
-      expect(apiService.requestedEndpoints, hasLength(1));
+      expect(apiService.requestedEndpoints, hasLength(2));
 
       // Navigating back preserves the original product and its charity card.
       app.navigator.goBack();

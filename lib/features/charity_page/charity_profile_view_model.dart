@@ -198,9 +198,11 @@ class CharityProfileViewModel extends ChangeNotifier {
     String? cursor,
   }) async {
     final reconcileCounts = beginProductLoad?.call();
+    final visibilityRead = deletedListings?.beginRead();
     final result = await repository.fetchProducts(charity, limit: pageSize, cursor: cursor);
     final page = result.value;
     if (!_disposed && requestId == _requestSequence && result.isSuccess && page != null) {
+      deletedListings?.reconcilePublic(page.products.where((p) => p.charityId == targetCharityId), visibilityRead);
       reconcileCounts?.call(_filterOwnedVisible(page.products, targetCharityId));
     }
     return result;
@@ -383,7 +385,7 @@ class CharityProfileViewModel extends ChangeNotifier {
     return items.where(
       (product) =>
           product.charityId == charityId &&
-          deletedListings?.contains(product.id) != true &&
+          !product.hiddenFromPublic(deletedListings) &&
           blockedUsers?.contains(product.userId) != true,
     );
   }
@@ -393,7 +395,7 @@ class CharityProfileViewModel extends ChangeNotifier {
     final filtered = _products
         .where(
           (product) =>
-              deletedListings?.contains(product.id) != true &&
+              !product.hiddenFromPublic(deletedListings) &&
               blockedUsers?.contains(product.userId) != true,
         )
         .toList(growable: false);
