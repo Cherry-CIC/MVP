@@ -10,8 +10,8 @@ String department(String name) => switch (name.trim().toLowerCase()) {
 
 const _labels = {
   'bric-a-brac': 'Bric-a-brac',
-  'toys & games': 'Toys & games',
-  'film & games': 'Film & games',
+  'toys & games': 'Toys & Board Games',
+  'film & games': 'Films & Video Games',
   'tops': 'Tops & T-shirts',
   'knitwear': 'Jumpers & knitwear',
   'hoodies': 'Hoodies & sweatshirts',

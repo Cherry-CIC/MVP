@@ -71,6 +71,16 @@ class _Pages implements ApiService {
 }
 
 void main() {
+  test('game labels distinguish physical games from video games without changing listing rules', () {
+    final puzzle = choice('Board Games', 'tabletop/puzzles');
+    final video = choice('Film & games', 'video-games/pc');
+    expect(choice('Toys & games', '').label, 'Toys & Board Games');
+    expect(puzzle.breadcrumb, startsWith('Toys & Board Games › '));
+    expect(video.breadcrumb, startsWith('Films & Video Games › '));
+    expect(puzzle.confirmation, 'complete');
+    expect(video.confirmation, 'working-video');
+  });
+
   test('ten departments, 49 subjects, eleven individual bric-a-brac types and no generic other', () {
     expect(catalogue, hasLength(10));
     expect(catalogue['books']!['fiction']!.split(' '), hasLength(19));
