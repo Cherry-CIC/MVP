@@ -3,7 +3,10 @@ import 'dart:async';
 import 'package:cherry_mvp/core/config/feature_flags.dart';
 import 'package:cherry_mvp/core/models/category.dart';
 import 'package:cherry_mvp/core/models/product.dart';
+import 'package:cherry_mvp/core/router/nav_provider.dart';
 import 'package:cherry_mvp/core/utils/result.dart';
+import 'package:cherry_mvp/features/categories/category_repository.dart';
+import 'package:cherry_mvp/features/categories/category_view_model.dart';
 import 'package:cherry_mvp/features/donation/widgets/donation_form_field.dart';
 import 'package:cherry_mvp/features/products/edit_listing/edit_listing_draft.dart';
 import 'package:cherry_mvp/features/products/edit_listing/edit_listing_page.dart';
@@ -12,7 +15,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
 
-class _EditRepository implements IEditListingRepository {
+class _EditRepository implements IEditListingRepository, ICategoryRepository {
   _EditRepository({Product? product}) : product = product ?? _product();
 
   final Product product;
@@ -22,6 +25,9 @@ class _EditRepository implements IEditListingRepository {
   final routeResults = <EditListingResult?>[];
   Future<Result<Product>>? loadResponse;
   Future<EditListingSaveResult>? saveResponse;
+
+  @override
+  Future<Result<List<Category>>> fetchCategories() async => Result.success([product.category!]);
 
   @override
   bool canEdit(Product product) => product.userId == 'owner';
@@ -42,8 +48,13 @@ class _EditRepository implements IEditListingRepository {
 
 Future<void> _open(WidgetTester tester, _EditRepository repository, {double textScale = 1}) async {
   await tester.pumpWidget(
-    Provider<IEditListingRepository>.value(
-      value: repository,
+    MultiProvider(
+      providers: [
+        Provider<IEditListingRepository>.value(value: repository),
+        ChangeNotifierProvider(
+          create: (_) => CategoryViewModel(categoryRepository: repository, navigator: NavigationProvider()),
+        ),
+      ],
       child: MaterialApp(
         builder: (context, child) => MediaQuery(
           data: MediaQuery.of(context).copyWith(textScaler: TextScaler.linear(textScale)),
@@ -113,6 +124,14 @@ void main() {
         });
         final repo = _EditRepository(product: original);
         await _open(tester, repo);
+        final categoryButton = find.widgetWithText(
+          OutlinedButton,
+          'Category: ${book && FeatureFlags.listingCategories ? 'Books › Fiction › Fantasy' : category.name}',
+        );
+        expect(
+          tester.widget<OutlinedButton>(categoryButton).onPressed != null,
+          !book || FeatureFlags.listingCategories,
+        );
         expect(
           _fieldText(tester, 'Description'),
           book && FeatureFlags.listingCategories ? 'Light wear' : original.description,
@@ -127,6 +146,61 @@ void main() {
         await tester.pumpAndSettle();
         expect(tester.takeException(), isNull);
       });
+    }
+
+    if (FeatureFlags.listingCategories) {
+      for (final savedMaternity in [false, true]) {
+        testWidgets('maternity to regular keeps the dress details (saved maternity = $savedMaternity)', (tester) async {
+          final women = Category(
+            id: 'category',
+            name: 'Women',
+            imageUrl: '',
+            createdAt: DateTime(2025),
+            updatedAt: DateTime(2025),
+          );
+          const details = 'Linen\n\nItem details\nBrand: Example';
+          final original = Product.fromJson({
+            ..._product().toJson(),
+            'category': women.toJson(),
+            'subcategoryId': 'dresses/midi',
+            'description': savedMaternity ? '$details\nFit: Maternity' : details,
+          });
+          final repo = _EditRepository(product: original);
+          await _open(tester, repo);
+          Future<void> tap(String label) async {
+            final target = find.text(label);
+            await tester.ensureVisible(target);
+            await tester.tap(target);
+            await tester.pumpAndSettle();
+          }
+
+          const regular = 'Category: Women › Dresses › Midi';
+          const maternity = 'Category: Women › Maternity › Dresses › Midi';
+          if (!savedMaternity) {
+            await tap(regular);
+            await tap('Women');
+            await tester.enterText(find.byType(TextField).last, 'maternity');
+            await tester.pumpAndSettle();
+            await tap('Maternity & nursing');
+            await tap('Midi');
+          }
+          expect(tester.widget<FilledButton>(_saveButton).onPressed != null, !savedMaternity);
+          expect(find.text(maternity), findsOneWidget);
+          await tap(maternity);
+          await tap('Women');
+          await tap('Dresses');
+          await tap('Midi');
+          expect(find.text(regular), findsOneWidget);
+          expect(tester.widget<FilledButton>(_saveButton).onPressed != null, savedMaternity);
+          await tester.enterText(_field('Title'), 'Linen dress');
+          await _save(tester);
+          expect(repo.savedDrafts.single.changedFields(original, original.productImages), {
+            'name': 'Linen dress',
+            if (savedMaternity) 'description': details,
+          });
+          await tester.pumpAndSettle();
+        });
+      }
     }
 
     testWidgets('shows loading, then prefills server details and disables an unchanged save', (tester) async {

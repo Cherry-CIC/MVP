@@ -108,6 +108,7 @@ String categoryLabel(String key) {
 }
 
 const clothingDepartments = {'women', 'men', 'unisex', 'children'};
+const maternityBranches = ['dresses', 'tops', 'trousers', 'jeans', 'nightwear', 'coats', 'underwear'];
 
 bool hasFit(String? id) {
   if (id == null) return true;

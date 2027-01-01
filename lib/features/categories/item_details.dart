@@ -9,7 +9,7 @@ const _pack = 'Pack quantity';
 /// The API has no separate fields for book credits, measurements or contents.
 /// Store these as readable lines within the existing description allowance.
 class ItemDetails {
-  ItemDetails(this.choice, {String condition = '', String label = ''}) {
+  ItemDetails(this._choice, {String condition = '', String label = ''}) {
     quality = choice.conditions.length == 1
         ? choice.conditions.single
         : choice.conditions.contains(condition)
@@ -32,7 +32,8 @@ class ItemDetails {
           : '',
     );
     for (final key in other.fields) {
-      if (key == 'Also find under') continue;
+      if (key == 'Also find under' && !(sameBranch && choice.path == next.path)) continue;
+      if (key == 'Fit' && choice.maternity && !next.maternity && values[key] == 'Maternity') continue;
       if (values.containsKey(key) &&
           !other.values.containsKey(key) &&
           (sameBranch || other.optionalFields.contains(key))) {
@@ -43,7 +44,8 @@ class ItemDetails {
     return other;
   }
 
-  final ListingChoice choice;
+  ListingChoice _choice;
+  ListingChoice get choice => _choice;
   final values = <String, String>{};
   late String quality;
   late String size;
@@ -240,7 +242,13 @@ class ItemDetails {
         values[key] = value;
       }
     }
-    if (description == this.description(notes) && units.contains(unit)) return notes;
+    if (description == this.description(notes) && units.contains(unit)) {
+      // Maternity shares the regular item path. Only restore it from recognised item details.
+      if (choice.root == 'women' && maternityBranches.contains(choice.branch) && values['Fit'] == 'Maternity') {
+        _choice = ListingChoice(choice.parent, choice.path, true);
+      }
+      return notes;
+    }
     values.clear();
     designer = false;
     return description;

@@ -167,7 +167,7 @@ class _CategoryPickerState extends State<CategoryPicker> {
         ],
       ] else if (groups != null) ...[
         if (branch == 'maternity') ...[
-          for (final key in ['dresses', 'tops', 'trousers', 'jeans', 'nightwear', 'coats', 'underwear'])
+          for (final key in maternityBranches)
             for (final type in groups[key]!.split(' ')) ListingChoice(current, '$key/$type', true),
         ] else
           for (final type in groups[branch]?.split(' ') ?? <String>[]) ListingChoice(current, '$branch/$type'),

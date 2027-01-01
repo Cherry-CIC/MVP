@@ -11,18 +11,29 @@ String sizeCaption(String size) {
   return n > 0 && n.isEven && n <= 30 ? '$size (${_hints[n ~/ 2 - 1]})' : size;
 }
 
+final _inchSuit = RegExp(r'^(\d+(?:\.\d+)?) inches (short|regular|long)$');
+final _waistAndLeg = RegExp(r'^(w\d+(?:\.\d+)?) l\d+(?:\.\d+)?$');
+final _metricWaistAndLeg = RegExp(r'^(\d+(?:\.\d+)? cm waist) \d+(?:\.\d+)? cm leg$');
+
 String _normal(String size) => switch (size.toLowerCase().trim()) {
   'small' => 's',
   'medium' => 'm',
   'large' => 'l',
   final label =>
-    label.replaceAll('½', '.5').replaceAll(RegExp(r' years?$'), ' years').replaceAll(RegExp(r' months?$'), ' months'),
+    label
+        .replaceAll('½', '.5')
+        .replaceFirstMapped(_inchSuit, (match) => '${match[1]} ${match[2]}')
+        .replaceAll(RegExp(r' years?$'), ' years')
+        .replaceAll(RegExp(r' months?$'), ' months'),
 };
 
 bool matchesSize(String label, String requested) {
   final size = _normal(label);
   final wanted = _normal(requested);
   if (size == wanted) return true;
+  // A waist-only filter accepts any leg length, never the reverse.
+  final trousers = _waistAndLeg.firstMatch(size) ?? _metricWaistAndLeg.firstMatch(size);
+  if (trousers != null) return trousers[1] == wanted;
   // Match a number within a printed range only when the system, age group
   // and units agree. Never convert approximate hints into search results.
   final range = RegExp(r'^([^0-9]*)(\d+(?:\.\d+)?)\s*(?:-|–|to)\s*(\d+(?:\.\d+)?)(.*)$').firstMatch(size);
@@ -129,6 +140,8 @@ extension SizeChoices on ListingChoice {
 }
 
 String _half(int i) => '${i ~/ 2}${i.isOdd ? '½' : ''}';
+
+double? _sizeNumber(String value) => double.tryParse(value.replaceAll('½', '.5'));
 
 final _safeLabel = RegExp(r"""^[\p{L}\p{N}][\p{L}\p{M}\p{N} .,/+()'"’″&–-]{0,63}$""", unicode: true);
 
@@ -291,8 +304,7 @@ class _PrintedLabelState extends State<_PrintedLabel> {
       validator: (v) {
         final value = v?.trim() ?? '';
         if (value.isEmpty) return extra && !choice.bra ? null : 'Enter the printed value';
-        if (number &&
-            (!RegExp(r'^\d+(?:\.\d+|½)?$').hasMatch(value) || double.parse(value.replaceAll('½', '.5')) <= 0)) {
+        if (number && (!RegExp(r'^\d+(?:\.\d+|½)?$').hasMatch(value) || (_sizeNumber(value) ?? 0) <= 0)) {
           return 'Use a positive number';
         }
         if (extra && choice.bra && !RegExp(r'^[a-zA-Z]+(?:[ /-]+[a-zA-Z]+)*$').hasMatch(value)) {
@@ -302,7 +314,7 @@ class _PrintedLabelState extends State<_PrintedLabel> {
             !waist &&
             !chest &&
             !choice.bra &&
-            (double.tryParse(first) ?? 0) > (double.tryParse(value) ?? double.infinity)) {
+            (_sizeNumber(first) ?? 0) > (_sizeNumber(value) ?? double.infinity)) {
           return 'Check the size range';
         }
         return null;

@@ -162,7 +162,6 @@ class _EditListingFormState extends State<_EditListingForm> {
     _title = TextEditingController(text: vm.draft!.name);
     final original = vm.original!;
     final category = original.category;
-    _categoryName = category?.name;
     if (FeatureFlags.listingCategories && category != null && category.id == original.categoryId) {
       final choice = ListingChoice(category, original.subcategoryId ?? '');
       if (choice.approved) {
@@ -170,10 +169,10 @@ class _EditListingFormState extends State<_EditListingForm> {
           ..evidence = true
           ..parcelFits = true
           ..nonFragile = true;
-        _categoryName = choice.breadcrumb;
       }
     }
     _description = TextEditingController(text: _item?.restore(original.description) ?? original.description);
+    _categoryName = _item?.choice.breadcrumb ?? category?.name;
     _title.addListener(() => vm.update(vm.draft!.copyWith(name: _title.text)));
     _description.addListener(_updateDetails);
   }
@@ -204,7 +203,11 @@ class _EditListingFormState extends State<_EditListingForm> {
         ).showSnackBar(const SnackBar(content: Text('Only a single listing can become a bundle.')));
         return;
       }
-      if (choice.parent.id == draft.categoryId && choice.path == draft.subcategoryId && !choice.maternity) return;
+      if (choice.parent.id == draft.categoryId &&
+          choice.path == draft.subcategoryId &&
+          choice.maternity == (_item?.choice.maternity ?? false)) {
+        return;
+      }
       final keepSize =
           draft.categoryId == choice.parent.id &&
           choice.fitted &&
@@ -230,6 +233,9 @@ class _EditListingFormState extends State<_EditListingForm> {
     final vm = context.watch<EditListingViewModel>();
     final draft = vm.draft!;
     final disabled = vm.isSaving || vm.requiresReload;
+    // Moving a classified listing requires a new item type, which the legacy picker cannot supply.
+    final canChangeCategory = FeatureFlags.listingCategories || (draft.subcategoryId?.isEmpty ?? true);
+    final categoryName = _categoryName ?? (canChangeCategory ? 'Choose a category' : 'Unavailable');
     return Form(
       key: _formKey,
       child: SingleChildScrollView(
@@ -271,11 +277,11 @@ class _EditListingFormState extends State<_EditListingForm> {
                     Padding(
                       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
                       child: OutlinedButton(
-                        onPressed: _selectCategory,
+                        onPressed: canChangeCategory ? _selectCategory : null,
                         child: Row(
                           children: [
-                            Expanded(child: Text('Category: ${_categoryName ?? 'Choose a category'}')),
-                            const Icon(Icons.chevron_right),
+                            Expanded(child: Text('Category: $categoryName')),
+                            if (canChangeCategory) const Icon(Icons.chevron_right),
                           ],
                         ),
                       ),

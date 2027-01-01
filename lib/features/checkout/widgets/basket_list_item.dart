@@ -15,13 +15,12 @@ class BasketListItem extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      height: 140,
       margin: const EdgeInsets.all(16),
       child: Row(
         spacing: 16,
         children: [
-          AspectRatio(
-            aspectRatio: 1,
+          SizedBox.square(
+            dimension: 140,
             child: Container(
               decoration: BoxDecoration(
                 border: Border.all(
@@ -59,6 +58,8 @@ class BasketListItem extends StatelessWidget {
                 if (product.displaySize.isNotEmpty)
                   Text(
                     product.displaySize,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
                     style: Theme.of(
                       context,
                     ).textTheme.bodySmall?.copyWith(fontSize: 16),

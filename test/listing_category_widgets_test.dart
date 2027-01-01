@@ -14,6 +14,7 @@ import 'package:cherry_mvp/features/categories/category_view_model.dart';
 import 'package:cherry_mvp/features/categories/item_details.dart';
 import 'package:cherry_mvp/features/categories/item_fields.dart';
 import 'package:cherry_mvp/features/categories/listing_choice.dart';
+import 'package:cherry_mvp/features/categories/sizes.dart';
 import 'package:cherry_mvp/features/charity_page/charity_model.dart';
 import 'package:cherry_mvp/features/charity_page/charity_repository.dart';
 import 'package:cherry_mvp/features/charity_page/charity_viewmodel.dart';
@@ -246,6 +247,70 @@ void main() {
       expect(tester.takeException(), isNull);
     });
   }
+
+  testWidgets('shoe ranges compare both fractional endpoints and preserve the label', (tester) async {
+    final shoes = ListingChoice(_category('Women'), 'footwear/trainers');
+    String? selected;
+    await _pump(
+      tester,
+      child: Scaffold(
+        body: Builder(
+          builder: (context) => TextButton(
+            onPressed: () async => selected = await pickSize(context, shoes),
+            child: const Text('Choose size'),
+          ),
+        ),
+      ),
+    );
+    await _tap(tester, 'Choose size');
+    await _tap(tester, 'Another labelled size');
+    for (final ends in [('7½', '6'), ('7.5', '6'), ('8', '7½')]) {
+      await tester.enterText(find.byType(TextFormField).first, ends.$1);
+      await tester.enterText(find.byType(TextFormField).last, ends.$2);
+      await _tap(tester, 'Use printed size');
+      expect(find.text('Check the size range'), findsOneWidget);
+      expect(selected, isNull);
+    }
+    await tester.enterText(find.byType(TextFormField).first, '6½');
+    await _tap(tester, 'Use printed size');
+    expect(selected, 'UK adult 6½ to 7½');
+  });
+
+  testWidgets('a long basket size fits a narrow screen with enlarged text', (tester) async {
+    const label = 'UK 8 to 10 / EU 36 to 38 / US 4 to 6';
+    final product = Product(
+      id: 'dress',
+      name: 'Summer dress',
+      description: '',
+      quality: 'GOOD',
+      productImages: const [],
+      donation: 4,
+      price: 4,
+      securityFee: 1,
+      likes: 0,
+      number: 1,
+      size: label,
+      postageSizeId: 'parcel',
+      subcategoryId: 'dresses/midi',
+    );
+    for (final scale in [1.0, 2.0]) {
+      await _pump(
+        tester,
+        scale: scale,
+        child: Scaffold(
+          body: SizedBox(
+            width: 320,
+            child: ListView(children: [BasketListItem(product: product)]),
+          ),
+        ),
+      );
+      expect(tester.takeException(), isNull);
+      final size = tester.widget<Text>(find.text(label));
+      expect(size.maxLines, inInclusiveRange(1, 2));
+      expect(size.overflow, TextOverflow.ellipsis);
+      expect(find.byKey(const ValueKey('basket-charity-logo-dress')), findsOneWidget);
+    }
+  });
 
   for (final dark in [true, false]) {
     testWidgets('basket and listing hide non-fit sizes and mark bundles (dark = $dark)', (tester) async {

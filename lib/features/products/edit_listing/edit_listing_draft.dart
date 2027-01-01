@@ -54,16 +54,19 @@ class EditListingDraft {
     String? categoryId,
     ListingChoice? choice,
     List<ListingPhoto>? photos,
-  }) => EditListingDraft(
-    name: name ?? this.name,
-    description: description ?? this.description,
-    quality: quality ?? this.quality,
-    size: size ?? this.size,
-    categoryId: choice?.parent.id ?? categoryId ?? this.categoryId,
-    subcategoryId: choice?.path ?? subcategoryId,
-    categoryConfirmation: choice == null ? categoryConfirmation : choice.confirmation,
-    photos: photos ?? this.photos,
-  );
+  }) {
+    final keepType = choice == null && (categoryId == null || categoryId == this.categoryId);
+    return EditListingDraft(
+      name: name ?? this.name,
+      description: description ?? this.description,
+      quality: quality ?? this.quality,
+      size: size ?? this.size,
+      categoryId: choice?.parent.id ?? categoryId ?? this.categoryId,
+      subcategoryId: keepType ? subcategoryId : choice?.path,
+      categoryConfirmation: keepType ? categoryConfirmation : choice?.confirmation,
+      photos: photos ?? this.photos,
+    );
+  }
 
   static String? validateTitle(String? value) {
     final error = validateDonationFormFields(value);
@@ -88,8 +91,11 @@ class EditListingDraft {
     final textError = validateTitle(name) ?? validateDescription(description);
     if (textError != null) return textError;
     if (quality.trim().isEmpty || size.trim().isEmpty) return 'Choose a condition and size';
-    if (categoryId != original.categoryId && (categoryId?.trim().isEmpty ?? true)) {
-      return 'Choose a category';
+    if (categoryId != original.categoryId) {
+      if (categoryId?.trim().isEmpty ?? true) return 'Choose a category';
+      if (original.subcategoryId?.isNotEmpty == true && (subcategoryId?.isEmpty ?? true)) {
+        return 'Choose an item type in the new category.';
+      }
     }
     if (photos.isEmpty) return 'Keep at least one photo';
     if (photos.length > maxListingPhotos) return 'Use no more than $maxListingPhotos photos';

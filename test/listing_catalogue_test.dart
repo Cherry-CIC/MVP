@@ -151,6 +151,38 @@ void main() {
     expect(product(size: oneSize).displaySize, 'One Size');
   });
 
+  test('a parent-only move clears stale details and needs a new type only for classified listings', () {
+    final original = product(path: 'socks/everyday', quality: 'NEW');
+    final socks = EditListingDraft.fromProduct(original).copyWith(choice: choice('Women', 'socks/everyday'));
+    final edited = socks.copyWith(categoryId: original.categoryId, name: 'New socks');
+    expect(edited.subcategoryId, 'socks/everyday');
+    expect(edited.categoryConfirmation, 'new-only');
+    expect(edited.changedFields(original, original.productImages), {'name': 'New socks'});
+
+    final moved = socks.copyWith(categoryId: 'books');
+    expect(moved.subcategoryId, isNull);
+    expect(moved.categoryConfirmation, isNull);
+    expect(moved.validate(original), isNotNull);
+    final books = Category(
+      id: 'books',
+      name: 'Books',
+      imageUrl: '',
+      createdAt: DateTime(2025),
+      updatedAt: DateTime(2025),
+    );
+    final book = moved.copyWith(choice: ListingChoice(books, 'fiction/fantasy'), size: oneSize);
+    expect(book.validate(original), isNull);
+    expect(book.changedFields(original, original.productImages), {
+      'categoryId': 'books',
+      'subcategoryId': 'fiction/fantasy',
+      'size': oneSize,
+    });
+    final legacy = product();
+    final changed = EditListingDraft.fromProduct(legacy).copyWith(categoryId: 'new-parent');
+    expect(changed.validate(legacy), isNull);
+    expect(changed.changedFields(legacy, legacy.productImages), {'categoryId': 'new-parent'});
+  });
+
   test('wire fields survive the upload copy but are omitted for old requests', () {
     DonationRequest payload(ListingChoice? selected) => DonationRequest(
       name: 'Brand new socks',
@@ -189,6 +221,26 @@ void main() {
     expect(choice('Children', 'footwear/trainers').sizes, contains('UK infant 13½'));
     expect(choice('Men', 'shirts/casual').sizes, contains('15½ inches'));
     expect(choice('Women', 'underwear/bras').sizes, contains('UK 34DD'));
+  });
+  test('suit filters match inch presets without conflating lengths or units', () {
+    final suit = product(path: 'suits/jackets', size: '40 inches Regular');
+    expect(const CatalogueFilter(size: '40 Regular').matches(suit, choice('Men', 'suits')), isTrue);
+    expect(matchesSize('40 Short', '40 inches Short'), isTrue);
+    expect(matchesSize('40 inches Long', '40 Regular'), isFalse);
+    expect(matchesSize('40 cm Regular', '40 Regular'), isFalse);
+    expect(matchesSize('EU 40 Regular', '40 Regular'), isFalse);
+    expect(matchesSize('40 inches', '40'), isFalse);
+  });
+  test('waist filters respect the requested leg length and units', () {
+    final jeans = product(path: 'jeans/skinny', size: 'W32 L30');
+    expect(const CatalogueFilter(size: 'W32').matches(jeans, choice('Women', 'jeans')), isTrue);
+    expect(matchesSize('W32 L30', 'W32 L30'), isTrue);
+    expect(matchesSize('W32 L30', 'W32 L32'), isFalse);
+    expect(matchesSize('W32', 'W32 L30'), isFalse);
+    expect(matchesSize('W32 L30', 'W3'), isFalse);
+    expect(matchesSize('W32½ L30', 'W32'), isFalse);
+    expect(matchesSize('82 cm waist 76 cm leg', '82 cm waist'), isTrue);
+    expect(matchesSize('82 cm waist 76 cm leg', 'W82'), isFalse);
   });
   test('missing label measurements round trip without duplicating the description', () {
     final item = ItemDetails(choice('Women', 'dresses/midi'), condition: 'GOOD', label: noLabel);
@@ -259,6 +311,30 @@ void main() {
     expect(fabric.size, isEmpty);
     fabric.quality = 'GOOD';
     expect(fabric.validate('No faults', 1), isNotNull);
+  });
+
+  test('leaving maternity clears the automatic fit but preserves compatible details', () {
+    final dress = choice('Women', 'dresses/midi');
+    final maternity = ListingChoice(dress.parent, dress.path, true);
+    final item = ItemDetails(maternity, condition: 'GOOD', label: 'UK 12')
+      ..values.addAll({'Brand': 'Example', 'Also find under': 'Wrap'});
+    expect(item.description('Linen'), contains('Fit: Maternity'));
+    final regular = item.reclassify(dress);
+    expect(regular.values, {'Brand': 'Example', 'Also find under': 'Wrap'});
+    expect(regular.size, 'UK 12');
+    expect(regular.description('Linen'), 'Linen\n\nItem details\nBrand: Example\nAlso find under: Wrap');
+    expect(regular.reclassify(maternity).values['Fit'], 'Maternity');
+  });
+
+  test('restoring a listing does not infer maternity from seller notes or unrelated fits', () {
+    final dress = ItemDetails(choice('Women', 'dresses/midi'));
+    const notes = 'Loose fit\nFit: Maternity';
+    expect(dress.restore(notes), notes);
+    expect(dress.choice.maternity, isFalse);
+    final skirt = ItemDetails(choice('Women', 'skirts/midi'));
+    expect(skirt.restore('Item details\nFit: Maternity'), isEmpty);
+    expect(skirt.choice.maternity, isFalse);
+    expect(skirt.values['Fit'], 'Maternity');
   });
 
   test('media, fragile items, multipacks and unsupported bundle pieces are held', () {
