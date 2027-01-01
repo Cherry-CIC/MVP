@@ -3,6 +3,21 @@ import 'listing_choice.dart';
 
 const noLabel = 'No size label';
 const oneSize = 'One Size';
+const _letters = ['XXXS', 'XXS', 'XS', 'S', 'M', 'L', 'XL', 'XXL', '3XL', '4XL', '5XL', '6XL', '7XL', '8XL'];
+
+// Home filters by department, before a garment type has been chosen.
+List<String> homeSizeOptions(ListingChoice? choice) {
+  if (choice == null) {
+    return [..._letters, oneSize, for (int i = 2; i <= 40; i += 2) 'UK $i', noLabel];
+  }
+  if (!choice.fitted) return const [];
+  return [
+    ...choice.sizes,
+    if (choice.clothing && !choice.children)
+      for (int i = 22; i <= 56; i++) 'W$i',
+    noLabel,
+  ];
+}
 
 const _hints = ['XXXS', 'XXS', 'XS', 'S', 'S', 'M', 'L', 'XL', 'XXL', '3XL', '4XL', '5XL', '6XL', '7XL', '8XL'];
 String sizeCaption(String size) {
@@ -73,7 +88,6 @@ extension SizeChoices on ListingChoice {
   }
 
   List<String> get sizes {
-    const letters = ['XXXS', 'XXS', 'XS', 'S', 'M', 'L', 'XL', 'XXL', '3XL', '4XL', '5XL', '6XL', '7XL', '8XL'];
     if (path == 'jewellery/rings') {
       return [
         'Adjustable',
@@ -115,7 +129,7 @@ extension SizeChoices on ListingChoice {
       if (branch == 'suits')
         for (int i = 32; i <= 60; i += 2)
           for (final length in ['Short', 'Regular', 'Long']) '$i $length',
-      ...letters,
+      ..._letters,
       oneSize,
     ];
   }

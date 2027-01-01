@@ -71,6 +71,20 @@ class _Pages implements ApiService {
 }
 
 void main() {
+  test('Home size options follow the department and avoid duplicate dropdown entries', () {
+    expect(homeSizeOptions(null), containsAll(['M', 'UK 8', oneSize]));
+    expect(homeSizeOptions(choice('Women', '')), contains('UK 4'));
+    expect(homeSizeOptions(choice('Men', '')), contains('W32'));
+    expect(homeSizeOptions(choice('Children', '')), contains('3 to 6 months'));
+    for (final name in ['Books', 'Board Games', 'Music', 'Bric-a-brac', 'Film & games']) {
+      expect(homeSizeOptions(choice(name, '')), isEmpty);
+    }
+    for (final name in catalogue.keys) {
+      final options = homeSizeOptions(choice(name, ''));
+      expect(options.toSet(), hasLength(options.length));
+    }
+  });
+
   test('game labels distinguish physical games from video games without changing listing rules', () {
     final puzzle = choice('Board Games', 'tabletop/puzzles');
     final video = choice('Film & games', 'video-games/pc');
@@ -393,6 +407,49 @@ void main() {
   });
 
   for (final guest in [true, false]) {
+    test('guest=$guest Home filters survive paging and refresh independently of Search', () async {
+      final api = _Pages()
+        ..pages.addAll([
+          [product(size: 'Large')],
+          [product(size: 'Small')],
+          [product(size: 'Large')],
+        ]);
+      final vm = HomeViewModel(
+        homeRepository: HomeRepository(
+          api,
+          currentUserIdProvider: () => guest ? null : 'buyer',
+          guestBrowsingEnabled: true,
+        ),
+      );
+      addTearDown(vm.dispose);
+      const filters = CatalogueFilter(quality: 'GOOD', size: 'S', minimum: 2, maximum: 4, charityId: 'cause');
+      await vm.applyHomeFilters(filters);
+      expect(vm.products.single.size, 'Small');
+      expect(vm.hasActiveSearch, isFalse);
+      expect(vm.hasMore, isTrue);
+      await vm.loadMoreProducts();
+      expect(vm.products.single.size, 'Small');
+      expect(vm.hasMore, isFalse);
+      expect(api.params.last['cursor'], 'page-1');
+      vm.clearSearch();
+      expect(vm.homeFilters, same(filters));
+      api.pages.add([product(size: 'Large')]);
+      await vm.refreshProducts();
+      expect(vm.products, isEmpty);
+      expect(api.endpoints.toSet(), {guest ? ApiEndpoints.publicProductsWithDetails : ApiEndpoints.productsWithDetails});
+
+      api.pages.add([product(path: 'fiction/science-fiction', size: oneSize)]);
+      await vm.selectHomeCategory(parent('Books'));
+      expect(vm.products.single.subcategoryId, 'fiction/science-fiction');
+      expect(vm.homeFilters.size, isNull);
+      expect(vm.homeFilters.quality, 'GOOD');
+      expect(vm.homeFilters.charityId, 'cause');
+      expect(vm.homeFilters.maximum, 4);
+      expect(api.params.last['categoryId'], 'parent-id');
+      vm.clearForAccountChange();
+      expect(vm.homeFilters.active, isFalse);
+    });
+
     test('guest=$guest follows cursors past empty pages and never routes a branch to recommendations', () async {
       final api = _Pages()
         ..pages.addAll([

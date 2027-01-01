@@ -1,10 +1,14 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:cherry_mvp/core/config/app_colors.dart';
 import 'package:cherry_mvp/core/config/feature_flags.dart';
 import 'package:cherry_mvp/core/models/category.dart';
 import 'package:cherry_mvp/features/categories/category_view_model.dart';
 import 'package:cherry_mvp/features/categories/category_picker.dart';
+import 'package:cherry_mvp/features/categories/catalogue_filter.dart';
+import 'package:cherry_mvp/features/categories/filter_page.dart';
+import 'package:cherry_mvp/features/charity_page/charity_viewmodel.dart';
 import 'package:cherry_mvp/features/categories/listing_choice.dart';
 import 'package:cherry_mvp/features/home/home_viewmodel.dart';
 import 'package:cherry_mvp/features/home/widgets/dashboard.dart';
@@ -57,6 +61,37 @@ class HomeScreenState extends State<HomeScreen> {
         curve: Curves.easeOutCubic,
       ),
     );
+  }
+
+  Future<void> _openFilters() async {
+    final home = context.read<HomeViewModel>();
+    final category = home.homeCategory;
+    final charities = context.read<CharityViewModel?>();
+    if (charities != null) unawaited(charities.ensureCharitiesLoaded());
+    final filters = await showModalBottomSheet<CatalogueFilter>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      clipBehavior: Clip.antiAlias,
+      builder: (context) => Padding(
+        padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
+        child: FractionallySizedBox(
+          heightFactor: 0.80,
+          child: ListenableBuilder(
+            listenable: Listenable.merge([charities]),
+            builder: (_, _) => FilterPage(
+              homeSheet: true,
+              choice: category == null ? null : ListingChoice(category),
+              initial: home.homeFilters,
+              charities: charities?.charities ?? const [],
+            ),
+          ),
+        ),
+      ),
+    );
+    if (!mounted || filters == null || home.homeCategory?.id != category?.id) return;
+    scrollToTop();
+    await home.applyHomeFilters(filters);
   }
 
   @override
@@ -131,6 +166,7 @@ class HomeScreenState extends State<HomeScreen> {
                         if (showCategoryPills)
                           _HomeCategoryBar(
                             categories: categories,
+                            onFilter: _openFilters,
                             selectedCategory: selectedCategory,
                             onSelected: (category) => context.read<HomeViewModel>().selectHomeCategory(category),
                           ),
@@ -156,19 +192,21 @@ class HomeScreenState extends State<HomeScreen> {
 class _HomeCategoryBar extends StatelessWidget {
   const _HomeCategoryBar({
     required this.categories,
+    required this.onFilter,
     required this.selectedCategory,
     required this.onSelected,
   });
 
   final List<Category> categories;
+  final VoidCallback onFilter;
   final Category? selectedCategory;
   final ValueChanged<Category?> onSelected;
 
   @override
   Widget build(BuildContext context) {
-    return SingleChildScrollView(
+    final pills = SingleChildScrollView(
       scrollDirection: Axis.horizontal,
-      padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+      padding: EdgeInsets.fromLTRB(FeatureFlags.listingCategories ? 4 : 16, 0, 16, 8),
       child: Row(
         children: [
           _CategoryPill(
@@ -187,6 +225,35 @@ class _HomeCategoryBar extends StatelessWidget {
             ],
         ],
       ),
+    );
+    if (!FeatureFlags.listingCategories) return pills;
+    final filters = context.select<HomeViewModel, CatalogueFilter>((vm) => vm.homeFilters);
+    final count = [
+      filters.quality != null,
+      filters.size != null,
+      filters.minimum != null || filters.maximum != null,
+      filters.charityId != null,
+    ].where((active) => active).length;
+    final colours = Theme.of(context).colorScheme;
+    return Row(
+      children: [
+        Padding(
+          padding: const EdgeInsets.only(left: 6, bottom: 8),
+          child: IconButton(
+            tooltip: count == 0 ? 'Filters' : 'Filters ($count active)',
+            onPressed: onFilter,
+            color: count == 0 ? colours.onSurfaceVariant : colours.primary,
+            icon: Badge.count(
+              count: count,
+              isLabelVisible: count > 0,
+              backgroundColor: AppColors.primaryAction,
+              textColor: Colors.white,
+              child: const Icon(Icons.tune),
+            ),
+          ),
+        ),
+        Expanded(child: pills),
+      ],
     );
   }
 }
