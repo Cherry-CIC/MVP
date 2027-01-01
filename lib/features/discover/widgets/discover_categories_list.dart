@@ -70,8 +70,7 @@ class DiscoverCategoriesList extends StatelessWidget {
                   onCategorySelected(category);
                   return;
                 }
-                final selected = await pickCategory(context, selling: false, start: item);
-                if (context.mounted && selected != null) await openSearch(context, choice: selected);
+                await CategoryPicker.browse(context, item, (context, choice) => openSearch(context, choice: choice));
               },
             ),
         ],

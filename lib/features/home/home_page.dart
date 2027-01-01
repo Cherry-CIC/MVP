@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:cherry_mvp/features/login/guest_login.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:cherry_mvp/features/discover/discover_page.dart';
+import 'package:cherry_mvp/features/categories/category_picker.dart';
 import 'package:cherry_mvp/features/home/home_viewmodel.dart';
 import 'package:cherry_mvp/features/search/widgets/search.dart';
 import 'package:flutter/material.dart';
@@ -43,6 +44,7 @@ class _HomePageState extends State<HomePage> {
   int _lastPublicPageIndex = _homePageIndex;
   bool _showOrders = false;
   bool _showSales = false;
+  final _discoverNavigator = GlobalKey<NavigatorState>();
   final PageController _pageController = PageController();
   final GlobalKey<HomeScreenState> _homeScreenKey =
       GlobalKey<HomeScreenState>();
@@ -216,6 +218,13 @@ class _HomePageState extends State<HomePage> {
       return;
     }
 
+    if (_selectedIndex == CherryNavIndices.discover && index != _discoverPageIndex) {
+      // Search is shared with Home. Close results but keep the category trail.
+      _discoverNavigator.currentState?.popUntil(
+        (route) => route.isFirst || route.settings.name == discoverCategoryRoute,
+      );
+    }
+
     var nextSelectedIndex = CherryNavIndices.home;
     if (index == _discoverPageIndex) {
       nextSelectedIndex = CherryNavIndices.discover;
@@ -277,7 +286,10 @@ class _HomePageState extends State<HomePage> {
               key: _homeScreenKey,
               onOpenDiscover: () => _onItemTapped(CherryNavIndices.discover),
             ),
-            const DiscoverPage(showBackButton: false),
+            if (FeatureFlags.listingCategories)
+              DiscoverTab(active: _selectedIndex == CherryNavIndices.discover, navigatorKey: _discoverNavigator)
+            else
+              const DiscoverPage(showBackButton: false),
             if (FeatureFlags.showInbox)
               if (isGuest)
                 const _GuestProtectedTabPage()

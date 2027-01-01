@@ -140,6 +140,7 @@ Future<void> _pumpDiscover(
   _Items? items,
   _Categories? categories,
   bool showBackButton = false,
+  bool inTab = false,
   Brightness brightness = Brightness.light,
   double textScale = 1,
 }) async {
@@ -174,14 +175,70 @@ Future<void> _pumpDiscover(
           data: MediaQuery.of(context).copyWith(textScaler: TextScaler.linear(textScale)),
           child: child!,
         ),
-        home: DiscoverPage(showBackButton: showBackButton),
+        home: inTab
+            ? Scaffold(
+                body: PageView(
+                  controller: PageController(initialPage: 1),
+                  children: [
+                    const Text('Home'),
+                    DiscoverTab(active: true, navigatorKey: GlobalKey<NavigatorState>()),
+                  ],
+                ),
+                bottomNavigationBar: const Text('Footer'),
+              )
+            : DiscoverPage(showBackButton: showBackButton),
       ),
     ),
   );
   await tester.pumpAndSettle();
 }
 
+Future<void> _tapLabel(WidgetTester tester, String label) async {
+  await tester.tap(find.text(label));
+  await tester.pumpAndSettle();
+}
+
 void main() {
+  if (FeatureFlags.listingCategories) {
+    testWidgets('View all Books returns to Books, then system back returns to Discover categories', (tester) async {
+      await _pumpDiscover(tester, inTab: true);
+      for (final label in ['Categories', 'Books', 'View all Books']) {
+        await _tapLabel(tester, label);
+      }
+      expect(find.byType(SearchPage), findsOneWidget);
+      expect(find.text('Footer').hitTestable(), findsOneWidget);
+      await tester.tap(find.byType(BackButton));
+      await tester.pumpAndSettle();
+      expect(find.text('Fiction'), findsOneWidget);
+      expect(find.text('Non-fiction'), findsOneWidget);
+      expect(find.byType(CloseButton), findsNothing);
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(find.text('Women'), findsOneWidget);
+      expect(find.text('Books'), findsOneWidget);
+    });
+
+    testWidgets('iOS edge swipe restores genre scroll position and each parent inside Discover', (tester) async {
+      await _pumpDiscover(tester, inTab: true);
+      for (final label in ['Categories', 'Books', 'Fiction']) {
+        await _tapLabel(tester, label);
+      }
+      await tester.drag(find.byType(ListView), const Offset(0, -380));
+      await tester.pumpAndSettle();
+      final genre = find.text('Classics');
+      final before = tester.getTopLeft(genre);
+      await _tapLabel(tester, 'Classics');
+      expect(find.byType(SearchPage), findsOneWidget);
+      expect(find.text('Footer').hitTestable(), findsOneWidget);
+      for (final label in ['Classics', 'View all Books', 'Women']) {
+        await tester.dragFrom(const Offset(2, 280), const Offset(360, 0));
+        await tester.pumpAndSettle();
+        expect(find.text(label).hitTestable(), findsOneWidget);
+        if (label == 'Classics') expect(tester.getTopLeft(genre), before);
+      }
+    }, variant: TargetPlatformVariant.only(TargetPlatform.iOS));
+  }
+
   testWidgets('Discover opens on Popular with a search bar and no back arrow as a tab', (tester) async {
     await _pumpDiscover(tester);
 
@@ -286,6 +343,11 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.byType(SearchPage), findsNothing);
+    if (FeatureFlags.listingCategories) {
+      expect(find.text('View all Men'), findsOneWidget);
+      await tester.tap(find.byType(BackButton));
+      await tester.pumpAndSettle();
+    }
     expect(find.text('Men'), findsOneWidget);
     expect(tester.element(find.byType(DiscoverPage)).read<HomeViewModel>().hasActiveSearch, isFalse);
   });

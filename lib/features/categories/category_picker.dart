@@ -102,8 +102,29 @@ Future<ListingChoice?> pickCategory(BuildContext context, {required bool selling
   );
 }
 
+const discoverCategoryRoute = '/discover/category';
+
 class CategoryPicker extends StatefulWidget {
-  const CategoryPicker({super.key, required this.selling, this.start});
+  const CategoryPicker({super.key, required this.selling, this.start}) : onBrowse = null;
+  const CategoryPicker._browse({
+    required ListingChoice category,
+    required void Function(BuildContext, ListingChoice) onSelected,
+  }) : selling = false,
+       start = category,
+       onBrowse = onSelected;
+
+  static Future<void> browse(
+    BuildContext context,
+    ListingChoice category,
+    void Function(BuildContext, ListingChoice) onSelected,
+  ) => Navigator.of(context).push<void>(
+    MaterialPageRoute(
+      settings: const RouteSettings(name: discoverCategoryRoute),
+      builder: (_) => CategoryPicker._browse(category: category, onSelected: onSelected),
+    ),
+  );
+
+  final void Function(BuildContext, ListingChoice)? onBrowse;
   final bool selling;
   final ListingChoice? start;
 
@@ -144,6 +165,10 @@ class _CategoryPickerState extends State<CategoryPicker> {
   }
 
   Future<void> select(ListingChoice item) async {
+    if (widget.onBrowse case final browse?) {
+      browse(context, item);
+      return;
+    }
     if (widget.selling && (!item.approved || !await confirmListing(context, item))) return;
     if (mounted) Navigator.pop(context, item);
   }
@@ -177,7 +202,8 @@ class _CategoryPickerState extends State<CategoryPicker> {
     final visible = options
         .where((o) => normalise(o.maternity ? o.breadcrumb : o.label).contains(normalise(query)))
         .toList();
-    final canGoUp = current != null;
+    final browse = widget.onBrowse;
+    final canGoUp = current != null && browse == null;
     void up() => canGoUp ? level(branch == null ? null : parent, null) : Navigator.pop(context);
     return PopScope(
       canPop: !canGoUp,
@@ -188,7 +214,9 @@ class _CategoryPickerState extends State<CategoryPicker> {
         appBar: AppBar(
           leading: BackButton(onPressed: up),
           title: Text(here?.label ?? 'Categories'),
-          actions: [CloseButton(onPressed: () => Navigator.pop(context))],
+          actions: browse == null ? [CloseButton(onPressed: () => Navigator.pop(context))] : const [],
+          centerTitle: browse == null ? null : true,
+          scrolledUnderElevation: browse == null ? null : 0,
         ),
         body: SafeArea(
           child: Builder(
@@ -204,9 +232,25 @@ class _CategoryPickerState extends State<CategoryPicker> {
                   ),
                 );
               }
+              Widget row(ListTile tile) {
+                if (browse == null) return tile;
+                return DecoratedBox(
+                  decoration: BoxDecoration(
+                    border: Border(bottom: BorderSide(color: Theme.of(context).colorScheme.outline)),
+                  ),
+                  child: ListTileTheme.merge(
+                    minTileHeight: 60,
+                    contentPadding: const EdgeInsets.symmetric(horizontal: 12),
+                    child: tile,
+                  ),
+                );
+              }
+
               return ListView(
                 key: ValueKey(here?.breadcrumb),
-                padding: const EdgeInsets.fromLTRB(12, 8, 12, 24),
+                padding: browse == null
+                    ? const EdgeInsets.fromLTRB(12, 8, 12, 24)
+                    : const EdgeInsets.fromLTRB(16, 0, 16, 24),
                 children: [
                   if (options.length > 7)
                     Padding(
@@ -232,25 +276,31 @@ class _CategoryPickerState extends State<CategoryPicker> {
                       ),
                     ),
                   if (!widget.selling && here != null && query.isEmpty)
-                    ListTile(
-                      leading: const Icon(Icons.apps_outlined),
-                      title: Text('View all ${here.label}'),
-                      onTap: () => select(here),
+                    row(
+                      ListTile(
+                        leading: const Icon(Icons.apps_outlined),
+                        title: Text('View all ${here.label}'),
+                        onTap: () => select(here),
+                      ),
                     ),
                   if (visible.isEmpty) const ListTile(title: Text('No matching categories')),
                   for (final item in visible)
-                    ListTile(
-                      leading: CategoryIcon(item),
-                      title: Text(item.label),
-                      subtitle: item.maternity ? Text(categoryLabel(item.branch)) : null,
-                      trailing: const Icon(Icons.chevron_right),
-                      onTap: () {
-                        if (item.isLeaf || !catalogue.containsKey(item.root)) {
-                          select(item);
-                        } else {
-                          level(item.parent, item.path.isEmpty ? null : item.path);
-                        }
-                      },
+                    row(
+                      ListTile(
+                        leading: CategoryIcon(item),
+                        title: Text(item.label),
+                        subtitle: item.maternity ? Text(categoryLabel(item.branch)) : null,
+                        trailing: const Icon(Icons.chevron_right),
+                        onTap: () {
+                          if (item.isLeaf || !catalogue.containsKey(item.root)) {
+                            select(item);
+                          } else if (browse != null) {
+                            CategoryPicker.browse(context, item, browse);
+                          } else {
+                            level(item.parent, item.path.isEmpty ? null : item.path);
+                          }
+                        },
+                      ),
                     ),
                 ],
               );
