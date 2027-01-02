@@ -1,6 +1,9 @@
 class FeatureFlags {
   const FeatureFlags._();
 
+  // Opt in only on test builds pointed at the Phase 2A API.
+  static const listingCategories = bool.fromEnvironment('CHERRY_LISTING_CATEGORIES');
+
   // Hide incomplete inbox and messaging UI for the MVP without removing the code.
   static const bool showInbox = true;
 

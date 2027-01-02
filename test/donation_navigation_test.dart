@@ -98,6 +98,7 @@ class _UploadHarness {
         builder: (_) => Scaffold(
           body: SingleChildScrollView(
             child: DonationForm(
+              useCatalogue: false, // Exercise the original upload flow in both builds.
               selectedImages: [XFile('/test/photo.jpg')],
               onClearImages: () => clearImagesCalls++,
             ),

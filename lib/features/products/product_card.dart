@@ -1,3 +1,4 @@
+import 'package:cherry_mvp/features/categories/listing_choice.dart';
 import 'package:cherry_mvp/features/products/widgets/product_quality_label.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
@@ -203,10 +204,16 @@ class ProductCard extends StatelessWidget {
                 Row(
                   mainAxisAlignment: MainAxisAlignment.start,
                   children: [
-                    if (product.size.isNotEmpty) ...[
+                    if (product.isBundle)
+                      const Flexible(
+                        child: Padding(padding: EdgeInsets.only(right: 8), child: Text('Bundle')),
+                      ),
+                    if (product.displaySize.isNotEmpty) ...[
                       Flexible(
                         child: Text(
-                          _formatSizeLabel(product.size),
+                          product.subcategoryId == null ? _formatSizeLabel(product.displaySize) : product.displaySize,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
                           style: Theme.of(
                             context,
                           ).textTheme.bodySmall?.copyWith(fontSize: 14),

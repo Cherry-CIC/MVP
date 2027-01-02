@@ -169,6 +169,7 @@ class MockDonationRepository implements IDonationRepository {
       name: request.name,
       description: request.description,
       categoryId: request.categoryId,
+      subcategoryId: request.subcategoryId,
       charityId: request.charityId,
       quality: request.quality,
       size: request.size,

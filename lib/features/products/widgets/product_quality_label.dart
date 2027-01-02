@@ -1,3 +1,4 @@
+import 'package:cherry_mvp/core/config/feature_flags.dart';
 import 'package:flutter/material.dart';
 
 /// Higher quality uses lighter greens in both themes.
@@ -37,7 +38,7 @@ class ProductQualityLabel extends StatelessWidget {
     final palette = theme.brightness == Brightness.dark ? darkColours : colours;
     final colour = palette[quality.trim().toUpperCase()];
     return Text(
-      quality,
+      FeatureFlags.listingCategories && quality.toUpperCase() == 'TEXTILES' ? 'Textiles (for reuse)' : quality,
       overflow: overflow,
       style: (style ?? const TextStyle()).copyWith(
         color: colour ?? theme.colorScheme.onSurface,

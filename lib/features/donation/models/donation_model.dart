@@ -10,6 +10,10 @@ class DonationRequest {
   final String name;
   final String description;
   final String categoryId;
+  @JsonKey(includeIfNull: false)
+  final String? subcategoryId;
+  @JsonKey(includeIfNull: false)
+  final String? categoryConfirmation;
   final String charityId;
   final String quality;
   final String size;
@@ -29,6 +33,8 @@ class DonationRequest {
     required this.name,
     required this.description,
     required this.categoryId,
+    this.subcategoryId,
+    this.categoryConfirmation,
     required this.charityId,
     required this.quality,
     required this.size,
@@ -43,7 +49,12 @@ class DonationRequest {
 
   factory DonationRequest.fromJson(Map<String, dynamic> json) => _$DonationRequestFromJson(json);
 
-  Map<String, dynamic> toJson() => _$DonationRequestToJson(this);
+  Map<String, dynamic> toJson() {
+    final json = _$DonationRequestToJson(this);
+    // POST accepts an omitted description, but rejects a blank one.
+    if (subcategoryId != null && description.isEmpty) json.remove('description');
+    return json;
+  }
 
   DonationRequest copyWith({
     String? name,
@@ -64,6 +75,8 @@ class DonationRequest {
       name: name ?? this.name,
       description: description ?? this.description,
       categoryId: categoryId ?? this.categoryId,
+      subcategoryId: subcategoryId,
+      categoryConfirmation: categoryConfirmation,
       charityId: charityId ?? this.charityId,
       quality: quality ?? this.quality,
       size: size ?? this.size,

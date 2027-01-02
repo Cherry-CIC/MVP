@@ -1,4 +1,5 @@
 import 'package:cherry_mvp/core/models/product.dart';
+import 'package:cherry_mvp/features/categories/listing_choice.dart';
 import 'package:cherry_mvp/core/utils/validator.dart';
 import 'package:flutter/foundation.dart';
 import 'package:image_picker/image_picker.dart';
@@ -21,6 +22,8 @@ class EditListingDraft {
     required this.quality,
     required this.size,
     required this.categoryId,
+    this.subcategoryId,
+    this.categoryConfirmation,
     required List<ListingPhoto> photos,
   }) : photos = List.unmodifiable(photos);
 
@@ -30,6 +33,7 @@ class EditListingDraft {
     quality: product.quality,
     size: product.size,
     categoryId: product.categoryId,
+    subcategoryId: product.subcategoryId,
     photos: product.productImages.map(ListingPhoto.remote).toList(),
   );
 
@@ -38,6 +42,8 @@ class EditListingDraft {
   final String quality;
   final String size;
   final String? categoryId;
+  final String? subcategoryId;
+  final String? categoryConfirmation;
   final List<ListingPhoto> photos;
 
   EditListingDraft copyWith({
@@ -46,15 +52,21 @@ class EditListingDraft {
     String? quality,
     String? size,
     String? categoryId,
+    ListingChoice? choice,
     List<ListingPhoto>? photos,
-  }) => EditListingDraft(
-    name: name ?? this.name,
-    description: description ?? this.description,
-    quality: quality ?? this.quality,
-    size: size ?? this.size,
-    categoryId: categoryId ?? this.categoryId,
-    photos: photos ?? this.photos,
-  );
+  }) {
+    final keepType = choice == null && (categoryId == null || categoryId == this.categoryId);
+    return EditListingDraft(
+      name: name ?? this.name,
+      description: description ?? this.description,
+      quality: quality ?? this.quality,
+      size: size ?? this.size,
+      categoryId: choice?.parent.id ?? categoryId ?? this.categoryId,
+      subcategoryId: keepType ? subcategoryId : choice?.path,
+      categoryConfirmation: keepType ? categoryConfirmation : choice?.confirmation,
+      photos: photos ?? this.photos,
+    );
+  }
 
   static String? validateTitle(String? value) {
     final error = validateDonationFormFields(value);
@@ -79,8 +91,11 @@ class EditListingDraft {
     final textError = validateTitle(name) ?? validateDescription(description);
     if (textError != null) return textError;
     if (quality.trim().isEmpty || size.trim().isEmpty) return 'Choose a condition and size';
-    if (categoryId != original.categoryId && (categoryId?.trim().isEmpty ?? true)) {
-      return 'Choose a category';
+    if (categoryId != original.categoryId) {
+      if (categoryId?.trim().isEmpty ?? true) return 'Choose a category';
+      if (original.subcategoryId?.isNotEmpty == true && (subcategoryId?.isEmpty ?? true)) {
+        return 'Choose an item type in the new category.';
+      }
     }
     if (photos.isEmpty) return 'Keep at least one photo';
     if (photos.length > maxListingPhotos) return 'Use no more than $maxListingPhotos photos';
@@ -98,6 +113,7 @@ class EditListingDraft {
       quality != original.quality ||
       size != original.size ||
       categoryId != original.categoryId ||
+      subcategoryId != original.subcategoryId ||
       photos.any((photo) => photo.file != null) ||
       !listEquals(photos.map((photo) => photo.remoteUrl).toList(), original.productImages);
 
@@ -107,6 +123,10 @@ class EditListingDraft {
     if (quality != original.quality) 'quality': quality,
     if (size != original.size) 'size': size,
     if (categoryId != original.categoryId) 'categoryId': categoryId,
+    if (subcategoryId != original.subcategoryId || categoryId != original.categoryId) ...{
+      'subcategoryId': ?subcategoryId,
+      'categoryConfirmation': ?categoryConfirmation,
+    },
     if (!listEquals(imageUrls, original.productImages)) 'product_images': imageUrls,
   };
 }

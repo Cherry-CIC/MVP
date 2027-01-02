@@ -52,6 +52,8 @@ final List<FaqCategory> dummyFaqData = [
   FaqCategory(
     title: AppStrings.selling,
     entries: [
+      if (FeatureFlags.listingCategories)
+        const FaqEntry(question: AppStrings.prohibitedQuestion, answer: AppStrings.prohibitedAnswer),
       FaqEntry(
         question: AppStrings.listItemQuestion,
         answer: AppStrings.listItemAnswer,

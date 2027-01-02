@@ -10,6 +10,9 @@ import 'package:cherry_mvp/core/router/nav_provider.dart';
 import 'package:cherry_mvp/core/router/nav_routes.dart';
 import 'package:cherry_mvp/core/utils/utils.dart';
 import 'package:cherry_mvp/features/home/widgets/ad_example.dart';
+import 'package:cherry_mvp/features/categories/listing_choice.dart';
+import 'package:cherry_mvp/features/categories/catalogue_filter.dart';
+import 'package:cherry_mvp/features/categories/list_in_category.dart';
 import 'package:cherry_mvp/features/home/home_viewmodel.dart';
 import 'package:cherry_mvp/features/home/widgets/dashboard_loading_widget.dart';
 import 'package:cherry_mvp/features/home/widgets/dashboard_error_widget.dart';
@@ -128,7 +131,7 @@ class _DashboardPageState extends State<DashboardPage> {
                                 : AppStrings.profileListingsLoadMore,
                           ),
                         ),
-                        if (selectedCategory != null) ...[
+                        if (selectedCategory != null && !homeViewModel.homeFilters.active) ...[
                           const SizedBox(height: 4),
                           TextButton(
                             onPressed: () => homeViewModel.selectHomeCategory(null),
@@ -138,6 +141,49 @@ class _DashboardPageState extends State<DashboardPage> {
                       ],
                     ),
                   ),
+                ),
+              ),
+            );
+          }
+          if (homeViewModel.homeFilters.active) {
+            return SliverToBoxAdapter(
+              child: Padding(
+                padding: const EdgeInsets.all(24),
+                child: Column(
+                  children: [
+                    const Text('No items match your filters.', textAlign: TextAlign.center),
+                    TextButton(
+                      onPressed: () => homeViewModel.applyHomeFilters(const CatalogueFilter()),
+                      child: const Text('Reset filters'),
+                    ),
+                  ],
+                ),
+              ),
+            );
+          }
+          if (FeatureFlags.listingCategories && selectedCategory != null) {
+            return SliverToBoxAdapter(
+              child: Padding(
+                padding: const EdgeInsets.all(20),
+                child: Column(
+                  children: [
+                    const Text(
+                      'Nothing available here at the moment. Perhaps you have something you could list? 🥺',
+                      textAlign: TextAlign.center,
+                    ),
+                    const SizedBox(height: 12),
+                    Wrap(
+                      spacing: 12,
+                      alignment: WrapAlignment.center,
+                      children: [
+                        ListInCategory(choice: ListingChoice(selectedCategory)),
+                        TextButton(
+                          onPressed: () => homeViewModel.selectHomeCategory(null),
+                          child: const Text('Show all items'),
+                        ),
+                      ],
+                    ),
+                  ],
                 ),
               ),
             );

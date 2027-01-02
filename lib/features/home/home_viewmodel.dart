@@ -1,5 +1,10 @@
 import 'dart:async';
 
+import 'package:cherry_mvp/core/config/feature_flags.dart';
+import 'package:cherry_mvp/features/categories/catalogue_filter.dart';
+import 'package:cherry_mvp/features/categories/listing_choice.dart';
+import 'package:cherry_mvp/features/categories/sizes.dart';
+
 import 'package:cherry_mvp/core/services/safe_log.dart';
 import 'package:cherry_mvp/features/home/home_repository.dart';
 import 'package:cherry_mvp/features/products/blocked_users.dart';
@@ -50,9 +55,16 @@ class HomeViewModel extends ChangeNotifier {
   bool _isLoadingMoreSearch = false;
   bool _isRefreshing = false;
   Category? _homeCategory;
+  CatalogueFilter _homeFilters = const CatalogueFilter();
+  CatalogueFilter get homeFilters => _homeFilters;
   String _searchText = '';
   String _searchQuery = '';
   Category? _searchCategory;
+  ListingChoice? _choice;
+  CatalogueFilter _filters = const CatalogueFilter();
+
+  ListingChoice? get choice => _choice;
+  CatalogueFilter get filters => _filters;
   String? _homeLoadMoreError;
   String? _searchLoadMoreError;
   Timer? _searchDebounce;
@@ -84,15 +96,49 @@ class HomeViewModel extends ChangeNotifier {
   Category? get searchCategory => _searchCategory;
   String? get homeLoadMoreError => _homeLoadMoreError;
   String? get searchLoadMoreError => _searchLoadMoreError;
-  bool get hasActiveSearch => _searchText.isNotEmpty || _searchCategory != null;
+  bool get hasActiveSearch => _searchText.isNotEmpty || _searchCategory != null || _filters.active;
   bool get isSearchLoading => _searchStatus.type == StatusType.loading;
   bool get isSearchEmpty =>
       hasActiveSearch && _searchStatus.type == StatusType.success && _searchProducts.isEmpty && !_searchHasMore;
 
   Future<void> selectHomeCategory(Category? category) async {
     if (_disposed || category?.id == _homeCategory?.id) return;
+    if (_homeFilters.active) {
+      final choice = category == null ? null : ListingChoice(category);
+      final limited = const {'TEXTILES', 'WORN'}.contains(_homeFilters.quality);
+      _homeFilters = CatalogueFilter(
+        minimum: _homeFilters.minimum,
+        maximum: _homeFilters.maximum,
+        charityId: _homeFilters.charityId,
+        quality: limited && choice != null && !choice.clothing ? null : _homeFilters.quality,
+        // Printed sizes can mean different things across departments.
+        size: choice == null || (_homeCategory == null && homeSizeOptions(choice).contains(_homeFilters.size))
+            ? _homeFilters.size
+            : null,
+      );
+    }
     _homeCategory = category;
     await _fetchHomeFirstPage(clearProducts: true);
+  }
+
+  Future<void> applyHomeFilters(CatalogueFilter filters) async {
+    if (_disposed || (!_homeFilters.active && !filters.active)) return;
+    _homeFilters = filters;
+    await _fetchHomeFirstPage(clearProducts: true);
+  }
+
+  Future<Result<ProductPage>> _homePage([String? cursor]) {
+    final repo = homeRepository;
+    final category = _homeCategory;
+    if (_homeFilters.active && repo is CatalogueSearch) {
+      return (repo as CatalogueSearch).searchCatalogue(
+        choice: category == null ? null : ListingChoice(category),
+        filters: _homeFilters,
+        query: '',
+        cursor: cursor,
+      );
+    }
+    return repo.fetchProducts(limit: defaultPageSize, cursor: cursor, categoryId: category?.id);
   }
 
   void loadRecentSearches() {
@@ -221,10 +267,46 @@ class HomeViewModel extends ChangeNotifier {
   }
 
   Future<void> selectSearchCategory(Category? category) async {
-    if (_disposed || category?.id == _searchCategory?.id) return;
+    if (_disposed || (category?.id == _searchCategory?.id && _choice == null)) return;
     _searchCategory = category;
+    _choice = null;
+    _filters = const CatalogueFilter();
     _prepareSearch();
     if (hasActiveSearch) await _runSearch(_searchText);
+  }
+
+  Future<void> selectChoice(ListingChoice? choice, {CatalogueFilter filters = const CatalogueFilter()}) async {
+    if (_disposed) return;
+    _choice = choice;
+    _searchCategory = choice?.parent;
+    _filters = filters;
+    _prepareSearch();
+    if (hasActiveSearch) await _runSearch(_searchText);
+  }
+
+  bool get _catalogueSearch =>
+      _choice != null ||
+      _filters.active ||
+      (FeatureFlags.listingCategories &&
+          _searchCategory == null &&
+          RegExp(r'^(sci[- ]?fi|science fiction)$', caseSensitive: false).hasMatch(_searchText));
+
+  // Plain parent pages keep the existing manual retry behaviour. Refined
+  // pages may have no matches before the next cursor.
+  bool get _autoAdvanceSearch =>
+      _catalogueSearch && (_choice?.path.isNotEmpty == true || _filters.active || _searchText.isNotEmpty);
+
+  Future<Result<ProductPage>> _searchPage(String query, String? categoryId, [String? cursor]) {
+    final repo = homeRepository;
+    if (_catalogueSearch && repo is CatalogueSearch) {
+      return (repo as CatalogueSearch).searchCatalogue(
+        choice: _choice,
+        filters: _filters,
+        query: query,
+        cursor: cursor,
+      );
+    }
+    return repo.fetchProducts(limit: defaultPageSize, cursor: cursor, search: query, categoryId: categoryId);
   }
 
   Future<void> retrySearch() async {
@@ -236,6 +318,8 @@ class HomeViewModel extends ChangeNotifier {
     if (_disposed) return;
     _searchText = '';
     _searchCategory = null;
+    _choice = null;
+    _filters = const CatalogueFilter();
     _prepareSearch();
   }
 
@@ -268,9 +352,12 @@ class HomeViewModel extends ChangeNotifier {
     _isLoadingMoreSearch = false;
     _isRefreshing = false;
     _homeCategory = null;
+    _homeFilters = const CatalogueFilter();
     _searchText = '';
     _searchQuery = '';
     _searchCategory = null;
+    _choice = null;
+    _filters = const CatalogueFilter();
     _homeLoadMoreError = null;
     _searchLoadMoreError = null;
     _homeLoadMoreRetryAt = null;
@@ -294,7 +381,6 @@ class HomeViewModel extends ChangeNotifier {
     }
 
     final requestId = _homeRequestSequence;
-    final categoryId = _homeCategory?.id;
     final initialCursor = _nextCursor!;
     final existingIds = _homeProducts.map((product) => product.id).toSet();
     _isLoadingMore = true;
@@ -306,11 +392,7 @@ class HomeViewModel extends ChangeNotifier {
       initialCursor: initialCursor,
       seenIds: existingIds,
       maxPages: maxAutoAdvanceEmptyPages + 1,
-      fetchPage: (cursor) => homeRepository.fetchProducts(
-        limit: defaultPageSize,
-        cursor: cursor,
-        categoryId: categoryId,
-      ),
+      fetchPage: _homePage,
       isCurrent: () => !_disposed && requestId == _homeRequestSequence,
     );
     if (walk.aborted) {
@@ -393,12 +475,8 @@ class HomeViewModel extends ChangeNotifier {
       initialCursor: initialCursor,
       seenIds: existingIds,
       maxPages: maxAutoAdvanceEmptyPages + 1,
-      fetchPage: (cursor) => homeRepository.fetchProducts(
-        limit: defaultPageSize,
-        cursor: cursor,
-        search: query,
-        categoryId: categoryId,
-      ),
+      fetchPage: (cursor) => _searchPage(query, categoryId, cursor),
+      skipEmpty: _autoAdvanceSearch,
       isCurrent: () => !_disposed && requestId == _searchRequestSequence,
     );
     if (walk.aborted) {
@@ -428,7 +506,6 @@ class HomeViewModel extends ChangeNotifier {
   Future<void> _fetchHomeFirstPage({required bool clearProducts}) async {
     if (_disposed) return;
     final requestId = ++_homeRequestSequence;
-    final categoryId = _homeCategory?.id;
     _isLoadingMore = false;
     if (clearProducts) {
       _homeProducts = const [];
@@ -449,10 +526,7 @@ class HomeViewModel extends ChangeNotifier {
     try {
       final onProductsLoaded = beginProductLoad?.call();
       final blockedHydration = blockedUsers?.ensureHydrated(forceRefresh: !clearProducts);
-      final result = await homeRepository.fetchProducts(
-        limit: defaultPageSize,
-        categoryId: categoryId,
-      );
+      final result = await _homePage();
       if (blockedHydration != null) {
         await blockedHydration;
       }
@@ -476,16 +550,12 @@ class HomeViewModel extends ChangeNotifier {
         var cursor = normalized.cursor;
         var hasMore = normalized.hasMore;
 
-        if (visible.isEmpty && filteredByBlocked && hasMore && cursor != null) {
+        if (visible.isEmpty && (filteredByBlocked || _homeFilters.active) && hasMore && cursor != null) {
           final walk = await _walkFilteredPages(
             initialCursor: cursor,
             seenIds: seenIds,
             maxPages: maxAutoAdvanceEmptyPages,
-            fetchPage: (nextCursor) => homeRepository.fetchProducts(
-              limit: defaultPageSize,
-              cursor: nextCursor,
-              categoryId: categoryId,
-            ),
+            fetchPage: _homePage,
             isCurrent: () => !_disposed && requestId == _homeRequestSequence,
           );
           if (walk.aborted) {
@@ -563,11 +633,7 @@ class HomeViewModel extends ChangeNotifier {
     try {
       final onProductsLoaded = beginProductLoad?.call();
       final blockedHydration = blockedUsers?.ensureHydrated();
-      final result = await homeRepository.fetchProducts(
-        limit: defaultPageSize,
-        search: query,
-        categoryId: categoryId,
-      );
+      final result = await _searchPage(query, categoryId);
       if (blockedHydration != null) {
         await blockedHydration;
       }
@@ -591,17 +657,13 @@ class HomeViewModel extends ChangeNotifier {
         var cursor = normalized.cursor;
         var hasMore = normalized.hasMore;
 
-        if (visible.isEmpty && filteredByBlocked && hasMore && cursor != null) {
+        if (visible.isEmpty && (filteredByBlocked || _autoAdvanceSearch) && hasMore && cursor != null) {
           final walk = await _walkFilteredPages(
             initialCursor: cursor,
             seenIds: seenIds,
             maxPages: maxAutoAdvanceEmptyPages,
-            fetchPage: (nextCursor) => homeRepository.fetchProducts(
-              limit: defaultPageSize,
-              cursor: nextCursor,
-              search: query,
-              categoryId: categoryId,
-            ),
+            fetchPage: (nextCursor) => _searchPage(query, categoryId, nextCursor),
+            skipEmpty: _autoAdvanceSearch,
             isCurrent: () => !_disposed && requestId == _searchRequestSequence && query == _searchText,
           );
           if (walk.aborted) {
@@ -665,6 +727,7 @@ class HomeViewModel extends ChangeNotifier {
     required String initialCursor,
     required Set<String> seenIds,
     required int maxPages,
+    bool skipEmpty = false,
     required Future<Result<ProductPage>> Function(String cursor) fetchPage,
     required bool Function() isCurrent,
   }) async {
@@ -740,7 +803,7 @@ class HomeViewModel extends ChangeNotifier {
       nextCursor = normalized.cursor;
       hasMore = normalized.hasMore;
 
-      if (added.isNotEmpty || !filteredByBlocked || !hasMore || nextCursor == null) {
+      if (added.isNotEmpty || (!skipEmpty && !filteredByBlocked) || !hasMore || nextCursor == null) {
         break;
       }
       cursor = nextCursor;

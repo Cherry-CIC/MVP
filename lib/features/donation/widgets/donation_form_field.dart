@@ -8,6 +8,7 @@ class DonationFormField extends StatelessWidget {
   final IconData? hintIcon;
   final IconData? suffixIcon;
   final int? minLines;
+  final ValueChanged<String>? onChanged;
   final String? Function(String?)? validator;
 
   const DonationFormField({
@@ -18,6 +19,7 @@ class DonationFormField extends StatelessWidget {
     this.title,
     this.suffixIcon,
     this.minLines,
+    this.onChanged,
     this.validator,
   });
 
@@ -43,6 +45,7 @@ class DonationFormField extends StatelessWidget {
               maxLines: null,
               controller: controller,
               minLines: minLines,
+              onChanged: onChanged,
               validator: validator ?? validateDonationFormFields,
               decoration: InputDecoration(
                 hintText: hintText,

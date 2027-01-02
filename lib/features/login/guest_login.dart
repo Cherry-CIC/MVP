@@ -22,7 +22,7 @@ class GuestLogin {
 
   static void show(BuildContext context, {String? productId, Charity? charity}) {
     if (ModalRoute.of(context)?.isCurrent != true) return;
-    Navigator.of(context).pushNamed(
+    Navigator.of(context, rootNavigator: true).pushNamed(
       AppRoutes.login,
       arguments: GuestLogin(productId: productId, charity: charity),
     );

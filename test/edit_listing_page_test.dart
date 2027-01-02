@@ -1,7 +1,12 @@
 import 'dart:async';
 
+import 'package:cherry_mvp/core/config/feature_flags.dart';
+import 'package:cherry_mvp/core/models/category.dart';
 import 'package:cherry_mvp/core/models/product.dart';
+import 'package:cherry_mvp/core/router/nav_provider.dart';
 import 'package:cherry_mvp/core/utils/result.dart';
+import 'package:cherry_mvp/features/categories/category_repository.dart';
+import 'package:cherry_mvp/features/categories/category_view_model.dart';
 import 'package:cherry_mvp/features/donation/widgets/donation_form_field.dart';
 import 'package:cherry_mvp/features/products/edit_listing/edit_listing_draft.dart';
 import 'package:cherry_mvp/features/products/edit_listing/edit_listing_page.dart';
@@ -10,7 +15,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
 
-class _EditRepository implements IEditListingRepository {
+class _EditRepository implements IEditListingRepository, ICategoryRepository {
   _EditRepository({Product? product}) : product = product ?? _product();
 
   final Product product;
@@ -20,6 +25,9 @@ class _EditRepository implements IEditListingRepository {
   final routeResults = <EditListingResult?>[];
   Future<Result<Product>>? loadResponse;
   Future<EditListingSaveResult>? saveResponse;
+
+  @override
+  Future<Result<List<Category>>> fetchCategories() async => Result.success([product.category!]);
 
   @override
   bool canEdit(Product product) => product.userId == 'owner';
@@ -40,8 +48,13 @@ class _EditRepository implements IEditListingRepository {
 
 Future<void> _open(WidgetTester tester, _EditRepository repository, {double textScale = 1}) async {
   await tester.pumpWidget(
-    Provider<IEditListingRepository>.value(
-      value: repository,
+    MultiProvider(
+      providers: [
+        Provider<IEditListingRepository>.value(value: repository),
+        ChangeNotifierProvider(
+          create: (_) => CategoryViewModel(categoryRepository: repository, navigator: NavigationProvider()),
+        ),
+      ],
       child: MaterialApp(
         builder: (context, child) => MediaQuery(
           data: MediaQuery.of(context).copyWith(textScaler: TextScaler.linear(textScale)),
@@ -91,6 +104,156 @@ Future<void> _save(WidgetTester tester) async {
 
 void main() {
   group('EditListingPage', () {
+    for (final book in [false, true]) {
+      testWidgets('editing only a title preserves the original listing (book = $book)', (tester) async {
+        final category = Category(
+          id: 'category',
+          name: book ? 'Books' : 'Women',
+          imageUrl: '',
+          createdAt: DateTime(2025),
+          updatedAt: DateTime(2025),
+        );
+        final original = Product.fromJson({
+          ..._product().toJson(),
+          'category': category.toJson(),
+          'size': book ? 'One Size' : 'Small',
+          if (book) ...{
+            'subcategoryId': 'fiction/fantasy',
+            'description': 'Light wear\n\nItem details\nAuthor or contributor: A Writer\nFormat: Paperback',
+          },
+        });
+        final repo = _EditRepository(product: original);
+        await _open(tester, repo);
+        final categoryButton = find.widgetWithText(
+          OutlinedButton,
+          'Category: ${book && FeatureFlags.listingCategories ? 'Books › Fiction › Fantasy' : category.name}',
+        );
+        expect(
+          tester.widget<OutlinedButton>(categoryButton).onPressed != null,
+          !book || FeatureFlags.listingCategories,
+        );
+        expect(
+          _fieldText(tester, 'Description'),
+          book && FeatureFlags.listingCategories ? 'Light wear' : original.description,
+        );
+        if (book && FeatureFlags.listingCategories) {
+          expect(find.text('A Writer'), findsOneWidget);
+          expect(find.text('One Size'), findsNothing);
+        }
+        await tester.enterText(_field('Title'), 'Changed title');
+        await _save(tester);
+        expect(repo.savedDrafts.single.changedFields(original, original.productImages), {'name': 'Changed title'});
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull);
+      });
+    }
+
+    final bookWithStoredSize = _product(
+      name: 'A novel',
+      categoryName: 'Books',
+      subcategoryId: 'fiction/fantasy',
+      description: 'Light wear\n\nItem details\nAuthor or contributor: A Writer\nFormat: Paperback',
+    );
+    testWidgets('editing a book description leaves its stored size out of the update', (tester) async {
+      final repo = _EditRepository(product: bookWithStoredSize);
+      await _open(tester, repo);
+      final notes = _fieldText(tester, 'Description');
+      await tester.enterText(_field('Description'), notes.replaceFirst('Light wear', 'Creased cover'));
+      await _save(tester);
+      final draft = repo.savedDrafts.single;
+      expect(draft.size, 'Medium');
+      expect(draft.changedFields(repo.product, repo.product.productImages), {
+        'description': bookWithStoredSize.description.replaceFirst('Light wear', 'Creased cover'),
+      });
+      await tester.pumpAndSettle();
+    });
+
+    if (FeatureFlags.listingCategories) {
+      testWidgets('changing the book type still applies the default size for the new type', (tester) async {
+        final repo = _EditRepository(product: bookWithStoredSize);
+        await _open(tester, repo);
+        for (final label in ['Category: Books › Fiction › Fantasy', 'Books', 'Fiction', 'Science fiction']) {
+          await tester.ensureVisible(find.text(label));
+          await tester.tap(find.text(label));
+          await tester.pumpAndSettle();
+        }
+        await _save(tester);
+        expect(repo.savedDrafts.single.changedFields(repo.product, repo.product.productImages), {
+          'subcategoryId': 'fiction/science-fiction',
+          'size': 'One Size',
+        });
+        await tester.pumpAndSettle();
+      });
+
+      testWidgets('a deliberate clothing size change is saved', (tester) async {
+        final repo = _EditRepository(
+          product: _product(categoryName: 'Women', subcategoryId: 'dresses/midi'),
+        );
+        await _open(tester, repo);
+        await tester.ensureVisible(find.text('Size on the label'));
+        await tester.tap(find.text('Size on the label'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('UK 4 (XXS)'));
+        await tester.pumpAndSettle();
+        await _save(tester);
+        expect(repo.savedDrafts.single.changedFields(repo.product, repo.product.productImages), {'size': 'UK 4'});
+        await tester.pumpAndSettle();
+      });
+
+      for (final savedMaternity in [false, true]) {
+        testWidgets('maternity to regular keeps the dress details (saved maternity = $savedMaternity)', (tester) async {
+          final women = Category(
+            id: 'category',
+            name: 'Women',
+            imageUrl: '',
+            createdAt: DateTime(2025),
+            updatedAt: DateTime(2025),
+          );
+          const details = 'Linen\n\nItem details\nBrand: Example';
+          final original = Product.fromJson({
+            ..._product().toJson(),
+            'category': women.toJson(),
+            'subcategoryId': 'dresses/midi',
+            'description': savedMaternity ? '$details\nFit: Maternity' : details,
+          });
+          final repo = _EditRepository(product: original);
+          await _open(tester, repo);
+          Future<void> tap(String label) async {
+            final target = find.text(label);
+            await tester.ensureVisible(target);
+            await tester.tap(target);
+            await tester.pumpAndSettle();
+          }
+
+          const regular = 'Category: Women › Dresses › Midi';
+          const maternity = 'Category: Women › Maternity › Dresses › Midi';
+          if (!savedMaternity) {
+            await tap(regular);
+            await tap('Women');
+            await tester.enterText(find.byType(TextField).last, 'maternity');
+            await tester.pumpAndSettle();
+            await tap('Maternity & nursing');
+            await tap('Midi');
+          }
+          expect(tester.widget<FilledButton>(_saveButton).onPressed != null, !savedMaternity);
+          expect(find.text(maternity), findsOneWidget);
+          await tap(maternity);
+          await tap('Women');
+          await tap('Dresses');
+          await tap('Midi');
+          expect(find.text(regular), findsOneWidget);
+          expect(tester.widget<FilledButton>(_saveButton).onPressed != null, savedMaternity);
+          await tester.enterText(_field('Title'), 'Linen dress');
+          await _save(tester);
+          expect(repo.savedDrafts.single.changedFields(original, original.productImages), {
+            'name': 'Linen dress',
+            if (savedMaternity) 'description': details,
+          });
+          await tester.pumpAndSettle();
+        });
+      }
+    }
+
     testWidgets('shows loading, then prefills server details and disables an unchanged save', (tester) async {
       final response = Completer<Result<Product>>();
       final repository = _EditRepository()..loadResponse = response.future;
@@ -308,6 +471,8 @@ const _photoTwo = 'https://example.com/listing-two.jpg';
 Product _product({
   String name = 'Original wool coat',
   String description = 'A warm wool coat with two pockets.',
+  String? categoryName,
+  String? subcategoryId,
   List<String> images = const [_photoOne],
   int version = 2,
 }) => Product(
@@ -325,6 +490,16 @@ Product _product({
   size: 'Medium',
   postageSizeId: 'small',
   categoryId: 'category',
+  category: categoryName == null
+      ? null
+      : Category(
+          id: 'category',
+          name: categoryName,
+          imageUrl: '',
+          createdAt: DateTime(2025),
+          updatedAt: DateTime(2025),
+        ),
+  subcategoryId: subcategoryId,
   charityId: 'charity',
   status: 'active',
 );

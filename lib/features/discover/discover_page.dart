@@ -12,6 +12,44 @@ import 'package:cherry_mvp/features/discover/widgets/discover_selection_bar.dart
 import 'package:cherry_mvp/features/products/product_viewmodel.dart';
 import 'package:cherry_mvp/features/search/widgets/search.dart';
 
+/// Keep category history inside the footer, including when the PageView moves off screen.
+class DiscoverTab extends StatefulWidget {
+  const DiscoverTab({required this.active, required this.navigatorKey, super.key});
+
+  final bool active;
+  final GlobalKey<NavigatorState> navigatorKey;
+
+  @override
+  State<DiscoverTab> createState() => _DiscoverTabState();
+}
+
+class _DiscoverTabState extends State<DiscoverTab> with AutomaticKeepAliveClientMixin {
+  @override
+  bool get wantKeepAlive => true;
+
+  @override
+  Widget build(BuildContext context) {
+    super.build(context);
+    return NavigatorPopHandler<Object?>(
+      enabled: widget.active,
+      onPopWithResult: (_) {
+        if (widget.active) widget.navigatorKey.currentState?.maybePop();
+      },
+      child: HeroControllerScope.none(
+        child: Navigator(
+          key: widget.navigatorKey,
+          onGenerateRoute: (settings) => settings.name == Navigator.defaultRouteName
+              ? MaterialPageRoute<void>(
+                  settings: settings,
+                  builder: (_) => const DiscoverPage(showBackButton: false),
+                )
+              : null,
+        ),
+      ),
+    );
+  }
+}
+
 class DiscoverPage extends StatefulWidget {
   /// False when Discover is a footer tab, true when pushed as its own route.
   final bool showBackButton;

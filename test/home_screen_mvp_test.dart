@@ -1,4 +1,5 @@
 import 'package:cherry_mvp/core/config/app_images.dart';
+import 'package:cherry_mvp/core/config/feature_flags.dart';
 import 'package:cherry_mvp/core/config/app_strings.dart';
 import 'package:cherry_mvp/core/models/category.dart';
 import 'package:cherry_mvp/core/models/product.dart';
@@ -144,6 +145,113 @@ Product _product(int index) {
 }
 
 void main() {
+  if (FeatureFlags.listingCategories) {
+    testWidgets('Home filters stay fixed, keep edits local until applied and reset in place', (tester) async {
+      await _pumpHomeScreen(
+        tester,
+        categories: [
+          _category('books', 'Books'),
+          for (var i = 0; i < 12; i++) _category('cat$i', 'Department $i'),
+        ],
+      );
+      await tester.pumpAndSettle();
+      final icon = find.byIcon(Icons.tune);
+      final position = tester.getCenter(icon);
+      await tester.drag(find.text('All'), const Offset(-350, 0));
+      await tester.pumpAndSettle();
+      expect(tester.getCenter(icon), position);
+      await tester.tap(icon);
+      await tester.pumpAndSettle();
+      expect(find.byType(BottomSheet), findsOneWidget);
+      expect(find.text('All sizes'), findsOneWidget);
+      expect(find.byType(TextFormField), findsNothing);
+      await tester.tap(find.text('Good'));
+      await tester.tap(find.byType(CloseButton));
+      await tester.pumpAndSettle();
+      expect(find.byTooltip('Filters'), findsOneWidget);
+
+      await tester.tap(icon);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Good'));
+      final range = find.byType(RangeSlider);
+      expect(find.text('Any price'), findsOneWidget);
+      await tester.dragFrom(tester.getTopLeft(range) + const Offset(24, 24), const Offset(150, 0));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('From £'), findsOneWidget);
+      await tester.dragFrom(tester.getTopRight(range) + const Offset(-24, 24), const Offset(-150, 0));
+      await tester.pumpAndSettle();
+      expect(find.textContaining(' – £'), findsOneWidget);
+      await tester.tap(find.text('Apply'));
+      await tester.pumpAndSettle();
+      expect(find.byType(SearchPage), findsNothing);
+      expect(find.byTooltip('Filters (2 active)'), findsOneWidget);
+      expect(find.text('No items match your filters.'), findsOneWidget);
+      await tester.tap(find.text('Reset filters'));
+      await tester.pumpAndSettle();
+      expect(find.byTooltip('Filters'), findsOneWidget);
+    });
+
+    testWidgets('Home size dropdown and price range persist on smaller screens', (tester) async {
+      tester.view.physicalSize = const Size(360, 640);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      await _pumpHomeScreen(tester, categories: [_category('women', 'Women')]);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Women'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byIcon(Icons.tune));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('All sizes'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('UK 4 (XXS)').last);
+      await tester.pumpAndSettle();
+      final slider = find.byType(RangeSlider);
+      tester.widget<RangeSlider>(slider).onChanged!(const RangeValues(6, 53));
+      await tester.pumpAndSettle();
+      expect(find.text('£6 – £65'), findsOneWidget);
+      await tester.tap(find.text('Apply'));
+      await tester.pumpAndSettle();
+      final model = tester.element(find.byType(HomeScreen)).read<HomeViewModel>();
+      expect(model.homeFilters.size, 'UK 4');
+      expect(model.homeFilters.minimum, 6);
+      expect(model.homeFilters.maximum, 65);
+      await tester.tap(find.byIcon(Icons.tune));
+      await tester.pumpAndSettle();
+      expect(find.text('UK 4 (XXS)'), findsOneWidget);
+      expect(tester.widget<RangeSlider>(slider).values, const RangeValues(6, 53));
+      final max = tester.widget<RangeSlider>(slider).max;
+      tester.widget<RangeSlider>(slider).onChanged!(RangeValues(0, max));
+      await tester.pumpAndSettle();
+      expect(find.text('Any price'), findsOneWidget);
+      await tester.tap(find.text('Apply'));
+      await tester.pumpAndSettle();
+      expect(model.homeFilters.minimum, isNull);
+      expect(model.homeFilters.maximum, isNull);
+      expect(model.homeFilters.size, 'UK 4');
+    });
+
+    testWidgets('Books has no Home size field and resetting filters retains the category', (tester) async {
+      final result = await _pumpHomeScreen(tester, categories: [_category('books', 'Books')]);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Books'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byIcon(Icons.tune));
+      await tester.pumpAndSettle();
+      expect(find.text('Exact printed size'), findsNothing);
+      expect(find.text('Size'), findsNothing);
+      await tester.tap(find.text('Good'));
+      await tester.tap(find.text('Apply'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byIcon(Icons.tune));
+      await tester.pumpAndSettle();
+      await tester.tap(find.descendant(of: find.byType(BottomSheet), matching: find.text('Reset filters')));
+      await tester.pumpAndSettle();
+      expect(result.homeRepository.requestedCategoryIds.last, 'books');
+      expect(find.byTooltip('Filters'), findsOneWidget);
+    });
+  }
+
   testWidgets('HomeScreen shows the slimmer global search bar', (tester) async {
     await _pumpHomeScreen(tester);
 
@@ -211,7 +319,12 @@ void main() {
     await tester.tap(find.text('Men'));
     await tester.pumpAndSettle();
 
-    expect(find.text('No items in Men yet'), findsOneWidget);
+    if (FeatureFlags.listingCategories) {
+      expect(find.textContaining('Nothing available here at the moment.'), findsOneWidget);
+      expect(find.text('List an item'), findsOneWidget);
+    } else {
+      expect(find.text('No items in Men yet'), findsOneWidget);
+    }
     await tester.tap(find.text('Show all items'));
     await tester.pumpAndSettle();
 

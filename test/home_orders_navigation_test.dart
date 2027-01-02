@@ -2,6 +2,7 @@ import 'package:cherry_mvp/features/liked_items/liked_items_view_model.dart';
 import 'dart:async';
 
 import 'package:cherry_mvp/core/config/app_images.dart';
+import 'package:cherry_mvp/core/config/feature_flags.dart';
 import 'package:cherry_mvp/core/config/app_strings.dart';
 import 'package:cherry_mvp/features/welcome/widgets/auth_gate.dart';
 import 'package:cherry_mvp/core/models/category.dart';
@@ -766,6 +767,32 @@ void main() {
     await tester.pumpAndSettle();
     expect(tester.widget<BottomNavigationBar>(find.byType(BottomNavigationBar)).currentIndex, 0);
   });
+
+  if (FeatureFlags.listingCategories) {
+    testWidgets('leaving Discover clears shared search but retains the book genre list', (tester) async {
+      final books = Category(
+        id: 'books',
+        name: 'Books',
+        imageUrl: '',
+        createdAt: DateTime(2026),
+        updatedAt: DateTime(2026),
+      );
+      await _pumpHomePage(tester, categories: [books]);
+      final home = tester.element(find.byType(HomeScreen)).read<HomeViewModel>();
+      for (final label in ['Discover', 'Categories', 'Books', 'Fiction', 'Science fiction']) {
+        await tester.tap(find.text(label));
+        await tester.pumpAndSettle();
+      }
+      expect(find.byType(SearchPage), findsOneWidget);
+      expect(home.hasActiveSearch, isTrue);
+      await tester.tap(find.text('Home'));
+      await tester.pumpAndSettle();
+      expect(home.hasActiveSearch, isFalse);
+      await tester.tap(find.text('Discover'));
+      await tester.pumpAndSettle();
+      expect(find.text('View all Fiction'), findsOneWidget);
+    });
+  }
 
   testWidgets('Explore Charities banner on Home switches to the Discover tab', (tester) async {
     final navigator = await _pumpHomePage(tester);

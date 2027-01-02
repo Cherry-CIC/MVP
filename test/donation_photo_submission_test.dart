@@ -6,6 +6,7 @@ import 'package:cherry_mvp/core/models/category.dart';
 import 'package:cherry_mvp/core/router/router.dart';
 import 'package:cherry_mvp/core/utils/result.dart';
 import 'package:cherry_mvp/features/categories/category_repository.dart';
+import 'package:cherry_mvp/features/categories/listing_choice.dart';
 import 'package:cherry_mvp/features/categories/category_view_model.dart';
 import 'package:cherry_mvp/features/charity_page/charity_model.dart';
 import 'package:cherry_mvp/features/charity_page/charity_repository.dart';
@@ -55,7 +56,7 @@ class _Harness {
   final repository = _DonationRepository();
   late final viewModel = DonationViewModel(donationRepository: repository, navigator: navigator);
 
-  Future<void> pump(WidgetTester tester, List<XFile> images) async {
+  Future<void> pump(WidgetTester tester, List<XFile> images, {ListingChoice? choice}) async {
     tester.view.physicalSize = const Size(400, 900);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
@@ -75,7 +76,7 @@ class _Harness {
         ],
         child: MaterialApp(
           navigatorKey: navigator.navigatorKey,
-          home: const DonationPage(),
+          home: DonationPage(useCatalogue: choice != null, initialItem: choice),
         ),
       ),
     );
@@ -149,6 +150,57 @@ void main() {
     );
     PaintingBinding.instance.imageCache.clear();
     PaintingBinding.instance.imageCache.clearLiveImages();
+  });
+
+  testWidgets('new-only evidence must be confirmed again after a photo changes', (tester) async {
+    final harness = _Harness();
+    final women = Category(
+      id: 'women',
+      name: 'Women',
+      imageUrl: '',
+      createdAt: DateTime(2025),
+      updatedAt: DateTime(2025),
+    );
+    await harness.pump(tester, images, choice: ListingChoice(women, 'socks/everyday'));
+    Future<void> tap(Finder target) async {
+      await tester.ensureVisible(target);
+      await tester.pumpAndSettle();
+      await tester.tap(target);
+      await tester.pumpAndSettle();
+    }
+
+    await tap(find.text('Size on the label'));
+    await tap(find.text('UK adult 4'));
+    final form = tester.state<DonationFormState>(find.byType(DonationForm));
+    form.selectedCharity = dummyCharities.first;
+    form.selectedPostageSize = PostageSizeInfo(
+      id: 'small',
+      type: 'inpost',
+      size: PostageSize.small,
+      description: 'Small parcel',
+      weight: 500,
+    );
+    await tester.enterText(find.byType(TextFormField).first, 'New socks');
+    await tester.enterText(find.byType(TextFormField).at(2), '4');
+    final evidence = find.text('My photos show the original tags or sealed packaging.');
+    await tap(evidence);
+    tester.widget<PhotoUpload>(find.byType(PhotoUpload)).onImagesChanged!(images.take(2).toList());
+    await tester.pumpAndSettle();
+    final submit = find.widgetWithText(FilledButton, AppStrings.submitDonation);
+    await tap(submit);
+    expect(harness.repository.requests, isEmpty);
+    expect(find.text('Please check the required photos.'), findsOneWidget);
+    await tap(evidence);
+    await tester.ensureVisible(submit);
+    await tester.tap(submit);
+    await tester.pump();
+    final request = harness.repository.requests.single;
+    expect(request.localImages, hasLength(2));
+    expect(request.categoryId, 'women');
+    expect(request.subcategoryId, 'socks/everyday');
+    expect(request.categoryConfirmation, 'new-only');
+    expect(request.quality, 'NEW');
+    expect(request.size, 'UK adult 4');
   });
 
   testWidgets('submits reordered photos and preserves the request through a failed upload and later changes', (
